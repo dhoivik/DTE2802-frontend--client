@@ -1,0 +1,12 @@
+@using Bruktborsen.Web.Auth
+@inject NavigationManager Navigation
+
+@* Brukes når en side krever innlogging og brukeren ikke er logget inn. *@
+
+@code {
+    protected override void OnInitialized()
+    {
+        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        Navigation.NavigateTo(ReturnUrls.Append(AuthSetup.LoginPath, current), forceLoad: true);
+    }
+}

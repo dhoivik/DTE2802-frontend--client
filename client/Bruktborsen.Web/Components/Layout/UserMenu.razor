@@ -1,0 +1,17 @@
+@using Bruktborsen.Web.Auth
+
+@* Viser hvem som er logget inn. Statisk rendret, så den virker på alle sider. *@
+
+<AuthorizeView>
+    <Authorized>
+        <span class="user-name">@context.User.Identity?.Name</span>
+        <form method="post" action="@AuthSetup.LogoutPath" class="logout-form">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-link">Logg ut</button>
+        </form>
+    </Authorized>
+    <NotAuthorized>
+        <a href="@AuthSetup.LoginPath">Logg inn</a>
+        <a href="/registrer">Registrer deg</a>
+    </NotAuthorized>
+</AuthorizeView>

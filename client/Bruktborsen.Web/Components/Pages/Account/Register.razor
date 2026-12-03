@@ -1,0 +1,90 @@
+@page "/registrer"
+@using System.ComponentModel.DataAnnotations
+@using Bruktborsen.Web.Auth
+@inject SessionService Sessions
+@inject NavigationManager Navigation
+
+@* Statisk rendret av samme grunn som innloggingen: cookien settes i HTTP-svaret. *@
+
+<PageTitle>Registrer deg – Bruktbørsen</PageTitle>
+
+<section class="auth-page">
+    <h1>Registrer deg</h1>
+
+    @if (error is not null)
+    {
+        <p class="alert alert-error" role="alert">@error</p>
+    }
+
+    <EditForm Model="Input" FormName="registrer" OnValidSubmit="RegisterAsync" method="post" class="form">
+        <DataAnnotationsValidator />
+
+        <div class="field">
+            <label for="name">Navn</label>
+            <InputText id="name" @bind-Value="Input.FullName" autocomplete="name" />
+            <p class="hint">Vises til kjøpere og selgere.</p>
+            <ValidationMessage For="() => Input.FullName" />
+        </div>
+
+        <div class="field">
+            <label for="email">E-post</label>
+            <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" />
+            <ValidationMessage For="() => Input.Email" />
+        </div>
+
+        <div class="field">
+            <label for="password">Passord</label>
+            <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" />
+            <p class="hint">Minst 6 tegn, med stor og liten bokstav, tall og spesialtegn.</p>
+            <ValidationMessage For="() => Input.Password" />
+        </div>
+
+        <button type="submit" class="btn btn-primary">Opprett bruker</button>
+    </EditForm>
+
+    <p class="auth-switch">Har du allerede bruker? <a href="@LoginUrl">Logg inn</a></p>
+</section>
+
+@code {
+    private string? error;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private RegisterInput Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    private string LoginUrl => ReturnUrls.Append(AuthSetup.LoginPath, ReturnUrl);
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task RegisterAsync()
+    {
+        var failure = await Sessions.RegisterAsync(HttpContext, Input.FullName.Trim(), Input.Email.Trim(), Input.Password);
+        if (failure is null)
+        {
+            Navigation.NavigateTo(ReturnUrls.Safe(ReturnUrl));
+            return;
+        }
+
+        error = failure.Message;
+    }
+
+    private sealed class RegisterInput
+    {
+        [Required(ErrorMessage = "Skriv inn navnet ditt")]
+        [MaxLength(100, ErrorMessage = "Navnet kan maks være 100 tegn")]
+        public string FullName { get; set; } = "";
+
+        [Required(ErrorMessage = "Skriv inn e-postadressen din")]
+        [EmailAddress(ErrorMessage = "E-postadressen er ikke gyldig")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Velg et passord")]
+        [MinLength(6, ErrorMessage = "Passordet må ha minst 6 tegn")]
+        public string Password { get; set; } = "";
+    }
+}

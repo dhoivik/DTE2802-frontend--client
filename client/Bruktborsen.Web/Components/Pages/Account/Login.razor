@@ -1,0 +1,70 @@
+@page "/logg-inn"
+@using System.ComponentModel.DataAnnotations
+@using Bruktborsen.Web.Auth
+@inject SessionService Sessions
+@inject NavigationManager Navigation
+
+@* Statisk rendret: cookien må settes i et vanlig HTTP-svar, og det går ikke over SignalR eller fra nettleseren. *@
+
+<PageTitle>Logg inn – Bruktbørsen</PageTitle>
+
+<section class="auth-page">
+    <h1>Logg inn</h1>
+
+    @if (error is not null)
+    {
+        <p class="alert alert-error" role="alert">@error</p>
+    }
+
+    <EditForm Model="Input" FormName="logg-inn" OnValidSubmit="SignInAsync" method="post" class="form">
+        <DataAnnotationsValidator />
+
+        <div class="field">
+            <label for="email">E-post</label>
+            <InputText id="email" type="email" @bind-Value="Input.Email" autocomplete="username" />
+            <ValidationMessage For="() => Input.Email" />
+        </div>
+
+        <div class="field">
+            <label for="password">Passord</label>
+            <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
+            <ValidationMessage For="() => Input.Password" />
+        </div>
+
+        <button type="submit" class="btn btn-primary">Logg inn</button>
+    </EditForm>
+
+    <p class="auth-switch">Har du ikke bruker? <a href="@RegisterUrl">Registrer deg</a></p>
+</section>
+
+@code {
+    private string? error;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private LoginInput Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    private string? ReturnUrl { get; set; }
+
+    private string RegisterUrl => ReturnUrls.Append("/registrer", ReturnUrl);
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task SignInAsync()
+    {
+        error = await Sessions.SignInAsync(HttpContext, Input.Email, Input.Password);
+        if (error is null) Navigation.NavigateTo(ReturnUrls.Safe(ReturnUrl));
+    }
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Skriv inn e-postadressen din")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Skriv inn passordet ditt")]
+        public string Password { get; set; } = "";
+    }
+}
