@@ -1,0 +1,131 @@
+@page "/min-side"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ListingsApi Listings
+@inject OffersApi Offers
+
+@* InteractiveServer: siden er bare for innloggede, og handlingene (fjerne annonse) går rett mot API-et
+   fra serveren. Da trengs ingen nedlasting av WebAssembly for en side med lite logikk i nettleseren. *@
+
+<PageTitle>Mine annonser – Bruktbørsen</PageTitle>
+
+<MyPageTabs />
+
+@if (message is not null)
+{
+    <p class="alert alert-success" role="status">@message</p>
+}
+@if (error is not null)
+{
+    <p class="alert alert-error" role="alert">@error</p>
+}
+
+@if (Items is null)
+{
+    @if (error is null)
+    {
+        <p class="muted">Henter annonsene dine …</p>
+    }
+}
+else if (Items.Count == 0)
+{
+    <div class="empty-state">
+        <h2>Du har ingen annonser ennå</h2>
+        <p class="muted">Legg ut noe du ikke bruker lenger. Du får prisforslag basert på tidligere salg.</p>
+        <a href="/annonse/ny" class="btn btn-primary">Legg ut annonse</a>
+    </div>
+}
+else
+{
+    <ul class="item-list">
+        @foreach (var listing in Items.OrderBy(listing => listing.Status).ThenByDescending(listing => listing.CreatedDate))
+        {
+            var pending = PendingCount(listing.Id);
+            <li class="item" @key="listing.Id">
+                <a href="/annonse/@listing.Id" class="item-thumb" tabindex="-1" aria-hidden="true">
+                    @if (!string.IsNullOrWhiteSpace(listing.ImageUrl))
+                    {
+                        <img src="@listing.ImageUrl" alt="" loading="lazy" />
+                    }
+                </a>
+                <div class="item-body">
+                    <a href="/annonse/@listing.Id" class="item-title">@listing.Title</a>
+                    <p class="item-meta">
+                        <span class="price">@Labels.Kr(listing.Price)</span>
+                        <span class="badge @StatusClass(listing.Status)">@Labels.Text(listing.Status)</span>
+                        <span>Lagt ut @Labels.Date(listing.CreatedDate)</span>
+                    </p>
+                    @if (pending > 0)
+                    {
+                        <a href="/min-side/mottatte-bud" class="badge badge-warning">@(pending == 1 ? "1 bud venter på svar" : $"{pending} bud venter på svar")</a>
+                    }
+                </div>
+                @if (listing.Status == ListingStatus.Active)
+                {
+                    <div class="item-actions">
+                        <a href="/annonse/@listing.Id/endre" class="btn btn-small btn-secondary">Endre</a>
+                        <ConfirmButton Text="Fjern" Class="btn-danger" ConfirmClass="btn-danger"
+                                       Question="Fjerne annonsen? Ventende bud blir avslått."
+                                       ConfirmText="Ja, fjern" Disabled="busy"
+                                       OnConfirm="() => RemoveAsync(listing)" />
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private bool busy;
+    private string? message;
+    private string? error;
+
+    // Hentes under prerendering og følger med siden, slik at de ikke hentes på nytt
+    // når siden blir interaktiv.
+    [PersistentState]
+    public List<ListingDto>? Items { get; set; }
+
+    [PersistentState]
+    public List<OfferDto>? Received { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Items is null) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var listingsTask = Listings.GetMineAsync();
+        var offersTask = Offers.GetReceivedAsync();
+        await Task.WhenAll(listingsTask, offersTask);
+
+        if (listingsTask.Result.IsSuccess) Items = listingsTask.Result.Value ?? [];
+        else error = listingsTask.Result.Error!.Message;
+
+        // Antall ventende bud er tilleggsinformasjon. Feiler kallet, vises lista uten.
+        Received = offersTask.Result.Value ?? [];
+    }
+
+    private int PendingCount(int listingId) =>
+        Received?.Count(offer => offer.ListingId == listingId && offer.Status == OfferStatus.Pending) ?? 0;
+
+    private async Task RemoveAsync(ListingDto listing)
+    {
+        busy = true;
+        message = error = null;
+
+        var result = await Listings.RemoveAsync(listing.Id);
+        if (result.IsSuccess) message = $"«{listing.Title}» er fjernet.";
+        else error = result.Error!.Message;
+
+        await LoadAsync();
+        busy = false;
+    }
+
+    private static string StatusClass(ListingStatus status) => status switch
+    {
+        ListingStatus.Active => "badge-success",
+        ListingStatus.Sold => "badge-info",
+        _ => ""
+    };
+}
