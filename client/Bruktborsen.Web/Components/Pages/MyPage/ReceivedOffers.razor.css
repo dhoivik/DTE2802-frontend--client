@@ -1,0 +1,18 @@
+.offer-group {
+    margin-bottom: var(--space-5);
+}
+
+.offer-group-header h2 {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-lg);
+}
+
+.offer-group-header a {
+    color: var(--color-text);
+}
+
+.percent {
+    margin-left: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 400;
+}
