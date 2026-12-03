@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/api/">
+    <Project Path="api/Bruktborsen.Api/Bruktborsen.Api.csproj" />
+    <Project Path="api/Bruktborsen.Tests/Bruktborsen.Tests.csproj" />
+  </Folder>
+  <Folder Name="/client/">
+    <Project Path="client/Bruktborsen.Web.Client/Bruktborsen.Web.Client.csproj" />
+    <Project Path="client/Bruktborsen.Web/Bruktborsen.Web.csproj" />
+  </Folder>
+</Solution>
