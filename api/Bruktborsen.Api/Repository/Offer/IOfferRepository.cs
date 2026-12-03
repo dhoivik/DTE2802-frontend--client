@@ -9,6 +9,7 @@ public interface IOfferRepository
     Task<Offer?> GetByIdAsync(int id);
     Task<List<Offer>> GetByListingAsync(int listingId);
     Task<List<Offer>> GetByBuyerAsync(string buyerId);
+    Task<List<Offer>> GetBySellerAsync(string sellerId);
     Task<List<Offer>> GetOtherPendingAsync(int listingId, int exceptOfferId);
     Task<bool> HasPendingAsync(int listingId, string buyerId);
 

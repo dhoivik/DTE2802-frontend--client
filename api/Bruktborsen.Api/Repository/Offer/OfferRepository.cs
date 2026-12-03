@@ -26,6 +26,12 @@ public class OfferRepository(ApplicationDbContext db) : IOfferRepository
             .OrderByDescending(o => o.CreatedDate)
             .ToListAsync();
 
+    public Task<List<Offer>> GetBySellerAsync(string sellerId) =>
+        OffersWithDetails
+            .Where(o => o.Listing.SellerId == sellerId)
+            .OrderByDescending(o => o.CreatedDate)
+            .ToListAsync();
+
     public Task<List<Offer>> GetOtherPendingAsync(int listingId, int exceptOfferId) =>
         db.Offers
             .Where(o => o.ListingId == listingId

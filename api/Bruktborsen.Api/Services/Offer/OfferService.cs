@@ -22,6 +22,9 @@ public class OfferService(IOfferRepository offers, IListingRepository listings) 
     public async Task<List<OfferDto>> GetMineAsync(string userId) =>
         (await offers.GetByBuyerAsync(userId)).Select(ToDto).ToList();
 
+    public async Task<List<OfferDto>> GetReceivedAsync(string userId) =>
+        (await offers.GetBySellerAsync(userId)).Select(ToDto).ToList();
+
     public async Task<OfferDto> CreateAsync(int listingId, string buyerId, CreateOfferDto dto)
     {
         var listing = await listings.GetByIdAsync(listingId)
