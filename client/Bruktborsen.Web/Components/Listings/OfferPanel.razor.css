@@ -1,0 +1,41 @@
+.offer-panel {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+.offer-panel h2 {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-lg);
+}
+
+.offer-panel h3 {
+    margin: var(--space-5) 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.offer-panel ::deep .btn {
+    width: 100%;
+}
+
+.amount-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.earlier {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.earlier li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-surface-muted);
+}
