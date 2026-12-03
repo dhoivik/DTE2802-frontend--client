@@ -1,3 +1,4 @@
+using Bruktborsen.Web.Client.Services;
 using Bruktborsen.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -6,6 +7,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
     .AddInteractiveWebAssemblyComponents();
+
+// API-et fra del 1. Adressen ligger i appsettings.json.
+var apiBaseUrl = builder.Configuration["Api:BaseUrl"]
+    ?? throw new InvalidOperationException("Api:BaseUrl mangler i appsettings.json.");
+builder.Services.AddHttpClient<ApiClient>(http => http.BaseAddress = new Uri(apiBaseUrl));
+builder.Services.AddBruktborsenApi();
 
 var app = builder.Build();
 
