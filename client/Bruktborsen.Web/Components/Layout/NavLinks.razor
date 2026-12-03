@@ -1,0 +1,11 @@
+@* Lenkene i hovedmenyen. Brukes to steder i MainLayout: i topplinja på store skjermer
+   og i nedtrekksmenyen på mobil. Hva som vises, følger innlogging og rolle. *@
+
+<NavLink href="/" Match="NavLinkMatch.All">Annonser</NavLink>
+<NavLink href="/statistikk">Statistikk</NavLink>
+<AuthorizeView>
+    <NavLink href="/min-side">Min side</NavLink>
+</AuthorizeView>
+<AuthorizeView Roles="Admin">
+    <NavLink href="/admin/kategorier">Kategorier</NavLink>
+</AuthorizeView>

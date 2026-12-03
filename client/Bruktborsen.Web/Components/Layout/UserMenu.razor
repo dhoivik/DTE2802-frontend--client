@@ -1,17 +1,19 @@
 @using Bruktborsen.Web.Auth
 
-@* Viser hvem som er logget inn. Statisk rendret, så den virker på alle sider. *@
+@* Viser hvem som er logget inn, og knappen for å legge ut annonse.
+   Statisk rendret, så den virker på alle sider uansett render mode. *@
 
 <AuthorizeView>
     <Authorized>
-        <span class="user-name">@context.User.Identity?.Name</span>
-        <form method="post" action="@AuthSetup.LogoutPath" class="logout-form">
+        <a href="/annonse/ny" class="btn btn-primary btn-small">Legg ut annonse</a>
+        <span class="user-name" title="Innlogget som @context.User.Identity?.Name">@context.User.Identity?.Name</span>
+        <form method="post" action="@AuthSetup.LogoutPath">
             <AntiforgeryToken />
             <button type="submit" class="btn btn-link">Logg ut</button>
         </form>
     </Authorized>
     <NotAuthorized>
         <a href="@AuthSetup.LoginPath">Logg inn</a>
-        <a href="/registrer">Registrer deg</a>
+        <a href="/registrer" class="btn btn-primary btn-small">Registrer deg</a>
     </NotAuthorized>
 </AuthorizeView>
