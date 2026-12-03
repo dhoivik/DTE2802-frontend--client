@@ -1,0 +1,28 @@
+@* Ett annonsekort i en liste. Hele kortet er en lenke til annonsen. *@
+
+<a href="/annonse/@Listing.Id" class="listing-card">
+    <div class="listing-image">
+        @if (!string.IsNullOrWhiteSpace(Listing.ImageUrl))
+        {
+            <img src="@Listing.ImageUrl" alt="" loading="lazy" />
+        }
+        @if (Listing.Status != ListingStatus.Active)
+        {
+            <span class="badge listing-status">@Labels.Text(Listing.Status)</span>
+        }
+    </div>
+    <div class="listing-body">
+        <h3 class="listing-title">@Listing.Title</h3>
+        <p class="price listing-price">@Labels.Kr(Listing.Price)</p>
+        <p class="listing-meta">
+            <span class="badge">@Labels.Text(Listing.Condition)</span>
+            <span>@Listing.CategoryName</span>
+            <span>@Labels.Ago(Listing.CreatedDate)</span>
+        </p>
+    </div>
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public ListingDto Listing { get; set; } = default!;
+}
