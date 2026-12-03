@@ -40,3 +40,16 @@ dotnet test
 | per@brukt.no    | Passord1! | User  |
 
 Databasen migreres og seedes automatisk ved oppstart.
+
+## Tillegg i del 2
+
+API-et følger spesifikasjonen fra del 1. I del 2 er det lagt til to endepunkter. Ingen eksisterende ruter eller svar er endret.
+
+| Metode | Rute | Tilgang | Beskrivelse |
+|--------|------|---------|-------------|
+| PUT | `/api/auth/me` | Innlogget | Setter navnet på innlogget bruker. Body: `{ "fullName": "..." }` (påkrevd, maks 100 tegn). Svar: samme som `GET /api/auth/me`. |
+| GET | `/api/offers/received` | Innlogget | Alle bud på annonsene til innlogget bruker, nyeste først. Svar: `OfferDto[]`. |
+
+**Hvorfor:**
+- `register` kommer fra `MapIdentityApi` og tar bare e-post og passord, så nye brukere fikk tomt navn. Klienten kaller `PUT /api/auth/me` rett etter registrering.
+- En selger måtte tidligere hente budene med ett kall per annonse. `GET /api/offers/received` gir dem samlet.
