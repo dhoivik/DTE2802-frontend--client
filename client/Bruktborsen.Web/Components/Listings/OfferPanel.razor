@@ -1,0 +1,193 @@
+@using Bruktborsen.Web.Auth
+@inject OffersApi Offers
+
+@* Interaktiv «øy» for bud (InteractiveServer settes der den brukes).
+   Panelet viser bare det brukeren faktisk kan gjøre, slik at API-et sjelden trenger å avvise noe:
+   ikke innlogget -> lenke til innlogging, egen annonse -> lenke til mottatte bud,
+   ventende bud -> trekk bud, ellers -> budskjema. *@
+
+<section class="offer-panel" aria-labelledby="offer-title">
+    <h2 id="offer-title">Bud</h2>
+
+    @if (message is not null)
+    {
+        <p class="alert alert-success" role="status">@message</p>
+    }
+    @if (error is not null)
+    {
+        <p class="alert alert-error" role="alert">@error</p>
+    }
+
+    <AuthorizeView>
+        <NotAuthorized>
+            <p>Du må være logget inn for å gi bud.</p>
+            <a class="btn btn-primary" href="@ReturnUrls.Append(AuthSetup.LoginPath, $"/annonse/{ListingId}")">Logg inn for å gi bud</a>
+        </NotAuthorized>
+        <Authorized>
+            @if (IsOwner)
+            {
+                <p>Dette er din annonse. @OwnerText</p>
+                <a class="btn btn-secondary" href="/min-side/mottatte-bud">Se mottatte bud</a>
+            }
+            else if (PendingOffer is { } pending)
+            {
+                <p class="pending">
+                    Du har gitt et bud på <strong class="price">@Labels.Kr(pending.Amount)</strong>.
+                    Selgeren har ikke svart ennå.
+                </p>
+                <button type="button" class="btn btn-danger" disabled="@busy" @onclick="() => WithdrawAsync(pending)">Trekk budet</button>
+            }
+            else
+            {
+                <EditForm Model="input" OnValidSubmit="SubmitAsync" class="form" Context="form">
+                    <div class="field">
+                        <label for="amount">Ditt bud</label>
+                        <div class="amount-row">
+                            <InputNumber id="amount" @bind-Value="input.Amount" step="1" inputmode="numeric" placeholder="@Price.ToString()" />
+                            <span aria-hidden="true">kr</span>
+                        </div>
+                        <p class="hint">Budet må være minst @Labels.Kr(MinimumBid), som er halvparten av prisen.</p>
+                    </div>
+                    <button type="submit" class="btn btn-primary" disabled="@busy">Gi bud</button>
+                </EditForm>
+            }
+
+            @if (EarlierOffers.Count > 0)
+            {
+                <h3>Tidligere bud fra deg</h3>
+                <ul class="earlier">
+                    @foreach (var offer in EarlierOffers)
+                    {
+                        <li>
+                            <span class="price">@Labels.Kr(offer.Amount)</span>
+                            <span class="badge @BadgeClass(offer.Status)">@Labels.Text(offer.Status)</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </Authorized>
+    </AuthorizeView>
+</section>
+
+@code {
+    private readonly OfferInput input = new();
+    private bool busy;
+    private string? message;
+    private string? error;
+
+    [Parameter, EditorRequired]
+    public int ListingId { get; set; }
+
+    [Parameter, EditorRequired]
+    public int Price { get; set; }
+
+    [Parameter, EditorRequired]
+    public string SellerId { get; set; } = "";
+
+    [Parameter]
+    public int OfferCount { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    // Mine bud på denne annonsen. Hentes under prerendering og følger med siden,
+    // slik at de ikke hentes på nytt når komponenten blir interaktiv.
+    [PersistentState]
+    public List<OfferDto>? MyOffers { get; set; }
+
+    [PersistentState]
+    public bool IsOwner { get; set; }
+
+    // API-et krever minst 50 % av prisen. Rundes opp når prisen er et oddetall.
+    private int MinimumBid => (Price + 1) / 2;
+
+    private OfferDto? PendingOffer => MyOffers?.FirstOrDefault(offer => offer.Status == OfferStatus.Pending);
+
+    private List<OfferDto> EarlierOffers =>
+        MyOffers?.Where(offer => offer.Status != OfferStatus.Pending).ToList() ?? [];
+
+    private string OwnerText => OfferCount switch
+    {
+        0 => "Ingen har gitt bud ennå.",
+        1 => "Det har kommet 1 bud.",
+        _ => $"Det har kommet {OfferCount} bud."
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (MyOffers is not null) return;
+
+        var user = (await AuthState).User;
+        if (user.Identity?.IsAuthenticated != true) return;
+
+        IsOwner = user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == SellerId;
+        if (IsOwner)
+        {
+            MyOffers = [];
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Offers.GetMineAsync();
+        if (result.IsSuccess)
+            MyOffers = result.Value!.Where(offer => offer.ListingId == ListingId).ToList();
+        else
+            error = result.Error!.Message;
+    }
+
+    private async Task SubmitAsync()
+    {
+        message = error = null;
+
+        if (input.Amount is not { } amount)
+        {
+            error = "Skriv inn et beløp.";
+            return;
+        }
+
+        busy = true;
+        var result = await Offers.CreateAsync(ListingId, amount);
+        if (result.IsSuccess)
+        {
+            message = $"Budet ditt på {Labels.Kr(amount)} er sendt til selgeren.";
+            input.Amount = null;
+            await LoadAsync();
+        }
+        else
+        {
+            // API-et håndhever reglene (minst 50 % av prisen, ett ventende bud, bare aktive annonser)
+            // og svarer med en norsk melding som vises direkte.
+            error = result.Error!.Message;
+        }
+        busy = false;
+    }
+
+    private async Task WithdrawAsync(OfferDto offer)
+    {
+        message = error = null;
+        busy = true;
+
+        var result = await Offers.WithdrawAsync(offer.Id);
+        if (result.IsSuccess) message = "Budet er trukket.";
+        else error = result.Error!.Message;
+
+        await LoadAsync();
+        busy = false;
+    }
+
+    private static string BadgeClass(OfferStatus status) => status switch
+    {
+        OfferStatus.Accepted => "badge-success",
+        OfferStatus.Rejected => "badge-danger",
+        _ => ""
+    };
+
+    private sealed class OfferInput
+    {
+        public int? Amount { get; set; }
+    }
+}

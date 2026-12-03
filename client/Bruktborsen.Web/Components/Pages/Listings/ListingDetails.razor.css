@@ -1,0 +1,104 @@
+.breadcrumb {
+    display: flex;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+/* Mobil: én kolonne med bildet først, så tittel, pris og bud, og til slutt beskrivelsen.
+   Stor skjerm: bilde og beskrivelse til venstre, pris og handlinger i en smalere kolonne til høyre. */
+.details {
+    display: grid;
+    gap: var(--space-5);
+    grid-template-areas: "image" "side" "main";
+}
+
+.details-image { grid-area: image; }
+.details-side { grid-area: side; }
+.details-main { grid-area: main; }
+
+.details-main,
+.details-side {
+    display: grid;
+    gap: var(--space-5);
+    align-content: start;
+    min-width: 0;
+}
+
+@media (min-width: 56rem) {
+    .details {
+        grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+        grid-template-areas: "image side" "main side";
+        gap: var(--space-5) var(--space-6);
+        align-items: start;
+    }
+}
+
+.details-image {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    aspect-ratio: 3 / 2;
+    border-radius: var(--radius);
+    background: var(--color-surface-muted);
+}
+
+.details-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.details-main h2 {
+    font-size: var(--text-lg);
+}
+
+/* Beholder linjeskiftene selgeren har skrevet */
+.description {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.details-side h1 {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-2xl);
+    overflow-wrap: anywhere;
+}
+
+.details-price {
+    margin-bottom: var(--space-3);
+    font-size: var(--text-2xl);
+    color: var(--color-primary-dark);
+}
+
+.details-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.facts {
+    display: grid;
+    margin: 0;
+    border-top: 1px solid var(--color-border);
+}
+
+.facts div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.facts dt {
+    color: var(--color-text-muted);
+}
+
+.facts dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+}

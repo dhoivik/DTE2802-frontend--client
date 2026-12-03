@@ -1,6 +1,191 @@
 @page "/"
+@attribute [StreamRendering]
+@inject ListingsApi Listings
+@inject CategoriesApi Categories
 
-<PageTitle>Bruktbørsen</PageTitle>
+@* Statisk rendret med streaming: siden sendes med en gang, og annonsene fylles inn når API-et svarer.
+   Søk og filtre er et vanlig GET-skjema, så alt ligger i adressen og kan deles eller bokmerkes. *@
 
-<h1>Annonser</h1>
-<p class="muted">Annonselista kommer her.</p>
+<PageTitle>@PageTitleText</PageTitle>
+
+<section class="search-header">
+    <h1>Finn brukte ting</h1>
+
+    <form method="get" action="/" class="search-form" data-enhance>
+        <div class="search-row">
+            <label for="search" class="visually-hidden">Søk i annonser</label>
+            <input type="search" id="search" name="search" value="@Search" placeholder="Søk etter sykkel, sofa, mobil …" />
+            <button type="submit" class="btn btn-primary">Søk</button>
+        </div>
+
+        <details class="filters">
+            <summary>Filtre@(FilterCount > 0 ? $" ({FilterCount})" : "")</summary>
+            <div class="filter-grid">
+                <div class="field">
+                    <label for="categoryId">Kategori</label>
+                    <select id="categoryId" name="categoryId">
+                        <option value="">Alle kategorier</option>
+                        @foreach (var category in categories)
+                        {
+                            <option value="@category.Id" selected="@(category.Id == CategoryId)">@category.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="condition">Tilstand</label>
+                    <select id="condition" name="condition">
+                        <option value="">Alle tilstander</option>
+                        @foreach (var condition in Labels.Conditions)
+                        {
+                            <option value="@condition" selected="@(condition == ParsedCondition)">@Labels.Text(condition)</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="minPrice">Pris fra</label>
+                    <input type="number" id="minPrice" name="minPrice" value="@MinPrice" min="0" step="1" inputmode="numeric" placeholder="kr" />
+                </div>
+                <div class="field">
+                    <label for="maxPrice">Pris til</label>
+                    <input type="number" id="maxPrice" name="maxPrice" value="@MaxPrice" min="0" step="1" inputmode="numeric" placeholder="kr" />
+                </div>
+                <div class="field">
+                    <label for="sort">Sortering</label>
+                    <select id="sort" name="sort">
+                        <option value="">Nyeste først</option>
+                        <option value="price_asc" selected="@(Sort == "price_asc")">Laveste pris</option>
+                        <option value="price_desc" selected="@(Sort == "price_desc")">Høyeste pris</option>
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-secondary">Bruk filtre</button>
+                </div>
+            </div>
+        </details>
+    </form>
+</section>
+
+<section aria-live="polite">
+    @if (listings is null && error is null)
+    {
+        <p class="muted">Henter annonser …</p>
+    }
+    else if (error is not null)
+    {
+        <p class="alert alert-error" role="alert">@error</p>
+    }
+    else if (listings!.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Ingen annonser passer søket</h2>
+            <p class="muted">Prøv et annet søkeord, eller fjern noen av filtrene.</p>
+            <a href="/" class="btn btn-secondary">Vis alle annonser</a>
+        </div>
+    }
+    else
+    {
+        <p class="result-count">
+            @ResultText
+            @if (ActiveFilters.Count > 0)
+            {
+                <span>med filter:</span>
+                @foreach (var filter in ActiveFilters)
+                {
+                    <span class="badge">@filter</span>
+                }
+                <a href="/">Nullstill</a>
+            }
+        </p>
+        <ul class="listing-grid">
+            @foreach (var listing in listings)
+            {
+                <li><ListingCard Listing="listing" /></li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private List<CategoryDto> categories = [];
+    private List<ListingDto>? listings;
+    private string? error;
+
+    // Tall og tilstand leses som tekst og tolkes her. Da gir en ugyldig verdi i adressen
+    // (f.eks. ?minPrice=abc) bare et filter som ignoreres, ikke en feilside.
+    [SupplyParameterFromQuery(Name = "search")]
+    private string? Search { get; set; }
+
+    [SupplyParameterFromQuery(Name = "categoryId")]
+    private string? CategoryIdText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "condition")]
+    private string? ConditionText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "minPrice")]
+    private string? MinPriceText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "maxPrice")]
+    private string? MaxPriceText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    private string? Sort { get; set; }
+
+    private int? CategoryId => ParseNumber(CategoryIdText);
+    private int? MinPrice => ParseNumber(MinPriceText);
+    private int? MaxPrice => ParseNumber(MaxPriceText);
+
+    private static int? ParseNumber(string? text) =>
+        int.TryParse(text, out var number) && number >= 0 ? number : null;
+
+    private Condition? ParsedCondition =>
+        Enum.TryParse<Condition>(ConditionText, ignoreCase: true, out var condition) ? condition : null;
+
+    private int FilterCount =>
+        new object?[] { CategoryId, ParsedCondition, MinPrice, MaxPrice, string.IsNullOrEmpty(Sort) ? null : Sort }
+            .Count(value => value is not null);
+
+    // Vises over resultatene, slik at brukeren ser hva som er valgt uten å åpne filterboksen
+    private List<string> ActiveFilters
+    {
+        get
+        {
+            var filters = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Search)) filters.Add($"«{Search.Trim()}»");
+            if (categories.FirstOrDefault(category => category.Id == CategoryId) is { } selected) filters.Add(selected.Name);
+            if (ParsedCondition is { } condition) filters.Add(Labels.Text(condition));
+            if (MinPrice is { } min) filters.Add($"fra {Labels.Kr(min)}");
+            if (MaxPrice is { } max) filters.Add($"til {Labels.Kr(max)}");
+            return filters;
+        }
+    }
+
+    private string PageTitleText =>
+        string.IsNullOrWhiteSpace(Search) ? "Bruktbørsen – brukte ting til salgs" : $"{Search} – Bruktbørsen";
+
+    private string ResultText => listings!.Count == 1 ? "1 annonse" : $"{listings.Count} annonser";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var query = new ListingQuery
+        {
+            Search = Search,
+            CategoryId = CategoryId,
+            Condition = ParsedCondition,
+            MinPrice = MinPrice,
+            MaxPrice = MaxPrice,
+            Sort = Sort
+        };
+
+        // De to kallene er uavhengige og kjøres samtidig
+        var categoriesTask = Categories.GetAllAsync();
+        var listingsTask = Listings.SearchAsync(query);
+        await Task.WhenAll(categoriesTask, listingsTask);
+
+        categories = categoriesTask.Result.Value ?? [];
+
+        if (listingsTask.Result.IsSuccess)
+            listings = listingsTask.Result.Value ?? [];
+        else
+            error = listingsTask.Result.Error!.Message;
+    }
+}

@@ -1,0 +1,13 @@
+.favorite {
+    width: 100%;
+}
+
+.favorite.is-favorite {
+    border-color: var(--color-danger);
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+}
+
+.alert {
+    margin: var(--space-3) 0 0;
+}
