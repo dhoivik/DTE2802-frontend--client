@@ -1,0 +1,107 @@
+@using System.Globalization
+
+@* Prishistorikken til en annonse: en liten graf og en liste over endringene. Statisk rendret. *@
+
+<section class="history" aria-labelledby="history-title">
+    <h2 id="history-title">Prishistorikk</h2>
+
+    @if (History.Changes.Count == 0)
+    {
+        <p class="muted">Prisen har ikke vært endret siden annonsen ble lagt ut.</p>
+    }
+    else
+    {
+        <p class="history-summary">@Summary</p>
+
+        <svg class="history-chart" viewBox="0 0 @Width @Height" role="img" aria-label="@ChartLabel" preserveAspectRatio="none">
+            <path d="@LinePath" />
+            @foreach (var point in Points)
+            {
+                <circle cx="@F(point.X)" cy="@F(point.Y)" r="4" />
+            }
+        </svg>
+
+        <ol class="history-list">
+            <li>
+                <span>Lagt ut</span>
+                <span class="price">@Labels.Kr(History.OriginalPrice)</span>
+            </li>
+            @foreach (var change in History.Changes)
+            {
+                <li>
+                    <span>@Labels.Date(change.ChangedDate)</span>
+                    <span>
+                        <span class="price">@Labels.Kr(change.NewPrice)</span>
+                        <span class="@(change.NewPrice < change.OldPrice ? "change down" : "change up")">@ChangeText(change)</span>
+                    </span>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    private const double Width = 300;
+    private const double Height = 70;
+    private const double Padding = 8;
+
+    [Parameter, EditorRequired]
+    public PriceHistoryDto History { get; set; } = default!;
+
+    // Opprinnelig pris først, deretter prisen etter hver endring
+    private List<int> Prices => [History.OriginalPrice, .. History.Changes.Select(change => change.NewPrice)];
+
+    private List<(double X, double Y)> Points
+    {
+        get
+        {
+            var prices = Prices;
+            double min = prices.Min(), max = prices.Max();
+            var range = max - min == 0 ? 1 : max - min;
+            var step = (Width - 2 * Padding) / (prices.Count - 1);
+
+            return prices
+                .Select((price, index) => (
+                    Padding + index * step,
+                    Padding + (max - price) / range * (Height - 2 * Padding)))
+                .ToList();
+        }
+    }
+
+    // Trappelinje: prisen ligger flatt fram til neste endring
+    private string LinePath
+    {
+        get
+        {
+            var points = Points;
+            var path = $"M{F(points[0].X)} {F(points[0].Y)}";
+            foreach (var point in points.Skip(1)) path += $" H{F(point.X)} V{F(point.Y)}";
+            return path;
+        }
+    }
+
+    private string Summary
+    {
+        get
+        {
+            var difference = History.CurrentPrice - History.OriginalPrice;
+            if (difference == 0) return "Prisen er tilbake på det den var da annonsen ble lagt ut.";
+
+            var percent = Math.Abs(difference) * 100.0 / History.OriginalPrice;
+            var direction = difference < 0 ? "Satt ned" : "Satt opp";
+            return $"{direction} {Labels.Kr(Math.Abs(difference))} ({percent:0} %) siden annonsen ble lagt ut.";
+        }
+    }
+
+    private string ChartLabel =>
+        $"Prisen har gått fra {Labels.Kr(History.OriginalPrice)} til {Labels.Kr(History.CurrentPrice)} gjennom {History.Changes.Count} endringer.";
+
+    private static string ChangeText(PriceChangeDto change)
+    {
+        var difference = change.NewPrice - change.OldPrice;
+        return (difference < 0 ? "−" : "+") + Labels.Kr(Math.Abs(difference));
+    }
+
+    // Tall i SVG må ha punktum som desimaltegn uansett språkinnstilling
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+}
