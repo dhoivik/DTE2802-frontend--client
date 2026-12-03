@@ -1,0 +1,156 @@
+@page "/annonse/{Id:int}"
+@using System.Security.Claims
+@inject ListingsApi Listings
+@inject AnalyticsApi Analytics
+@inject NavigationManager Navigation
+
+@* Statisk rendret: siden er mest lesing, og den skal være rask og kunne deles.
+   Bare favorittknappen og budpanelet er interaktive (InteractiveServer). *@
+
+@if (listing is null)
+{
+    <PageTitle>Annonse – Bruktbørsen</PageTitle>
+    <p class="alert alert-error" role="alert">@(error ?? "Kunne ikke hente annonsen.")</p>
+    <a href="/">Til annonsene</a>
+}
+else
+{
+    <PageTitle>@listing.Title – Bruktbørsen</PageTitle>
+
+    <nav class="breadcrumb" aria-label="Brødsmuler">
+        <a href="/">Annonser</a>
+        <span aria-hidden="true">›</span>
+        <a href="/?categoryId=@listing.CategoryId">@listing.CategoryName</a>
+    </nav>
+
+    @if (listing.Status == ListingStatus.Sold)
+    {
+        <p class="alert alert-warning">
+            <strong>Solgt.</strong>
+            @if (listing.SoldPrice is { } soldPrice && listing.SoldDate is { } soldDate)
+            {
+                <span>Varen gikk for @Labels.Kr(soldPrice) den @Labels.Date(soldDate).</span>
+            }
+        </p>
+    }
+    else if (listing.Status == ListingStatus.Removed)
+    {
+        <p class="alert alert-warning"><strong>Fjernet.</strong> Selgeren har tatt bort denne annonsen.</p>
+    }
+
+    <article class="details">
+        <div class="details-image">
+            @if (!string.IsNullOrWhiteSpace(listing.ImageUrl))
+            {
+                <img src="@listing.ImageUrl" alt="Bilde av @listing.Title" />
+            }
+            else
+            {
+                <span class="muted">Ingen bilde</span>
+            }
+        </div>
+
+        <div class="details-main">
+            <section>
+                <h2>Beskrivelse</h2>
+                @if (string.IsNullOrWhiteSpace(listing.Description))
+                {
+                    <p class="muted">Selgeren har ikke skrevet noen beskrivelse.</p>
+                }
+                else
+                {
+                    <p class="description">@listing.Description</p>
+                }
+            </section>
+
+            @if (history is not null)
+            {
+                <PriceHistory History="history" />
+            }
+        </div>
+
+        <aside class="details-side">
+            <header>
+                <h1>@listing.Title</h1>
+                <p class="price details-price">@Labels.Kr(listing.Price)</p>
+                <p class="details-meta">
+                    <span class="badge">@Labels.Text(listing.Condition)</span>
+                    <span class="badge">@listing.CategoryName</span>
+                </p>
+            </header>
+
+            <dl class="facts">
+                <div>
+                    <dt>Selger</dt>
+                    <dd>@Labels.Name(listing.SellerName)</dd>
+                </div>
+                <div>
+                    <dt>Lagt ut</dt>
+                    <dd>@Labels.Date(listing.CreatedDate)</dd>
+                </div>
+                <div>
+                    <dt>Bud</dt>
+                    <dd>@(listing.OfferCount == 0 ? "Ingen ennå" : listing.OfferCount.ToString())</dd>
+                </div>
+            </dl>
+
+            @if (canEdit && listing.Status == ListingStatus.Active)
+            {
+                <a class="btn btn-secondary" href="/annonse/@listing.Id/endre">Endre annonsen</a>
+            }
+
+            @if (listing.Status == ListingStatus.Active)
+            {
+                <PriceAssessmentCard Assessment="listing.PriceAssessment" CategoryName="@listing.CategoryName"
+                                     Condition="listing.Condition" Stats="stats" />
+
+                <OfferPanel ListingId="listing.Id" Price="listing.Price" SellerId="@listing.SellerId"
+                            OfferCount="listing.OfferCount" @rendermode="InteractiveServer" />
+            }
+
+            @if (listing.Status != ListingStatus.Removed)
+            {
+                <FavoriteButton ListingId="listing.Id" @rendermode="InteractiveServer" />
+            }
+        </aside>
+    </article>
+}
+
+@code {
+    private ListingDetailsDto? listing;
+    private PriceHistoryDto? history;
+    private CategoryStatsDto? stats;
+    private string? error;
+    private bool canEdit;
+
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await Listings.GetAsync(Id);
+        if (!result.IsSuccess)
+        {
+            // Ukjent annonse gir den vanlige «fant ikke siden» med statuskode 404
+            if (result.Error!.IsNotFound) Navigation.NotFound();
+            else error = result.Error.Message;
+            return;
+        }
+
+        listing = result.Value!;
+
+        // Prishistorikk og statistikk er tilleggsinformasjon. Feiler de, vises siden uten.
+        var historyTask = Analytics.GetPriceHistoryAsync(Id);
+        var statsTask = Analytics.GetCategoryStatsAsync(listing.CategoryId);
+        await Task.WhenAll(historyTask, statsTask);
+        history = historyTask.Result.Value;
+        stats = statsTask.Result.Value;
+
+        // Selger og Admin kan endre annonsen (forretningsregel 9)
+        var user = (await AuthState).User;
+        canEdit = user.IsInRole("Admin") || user.FindFirstValue(ClaimTypes.NameIdentifier) == listing.SellerId;
+    }
+}
