@@ -1,0 +1,15 @@
+
+bin/
+obj/
+
+*.db
+*.db-shm
+*.db-wal
+
+.idea/
+.vs/
+.vscode/
+*.user
+riderModule.iml
+/_ReSharper.Caches/
+.DS_Store
