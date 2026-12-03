@@ -1,0 +1,74 @@
+@using Bruktborsen.Web.Auth
+@inject FavoritesApi Favorites
+
+@* Interaktiv «øy» på den ellers statiske annonsesiden (InteractiveServer settes der den brukes).
+   Knappen skal svare med en gang uten at hele siden lastes på nytt. *@
+
+<AuthorizeView>
+    <Authorized>
+        <button type="button" class="btn btn-secondary favorite @(IsFavorite == true ? "is-favorite" : "")"
+                aria-pressed="@(IsFavorite == true ? "true" : "false")" disabled="@busy" @onclick="ToggleAsync">
+            <span aria-hidden="true">@(IsFavorite == true ? "♥" : "♡")</span>
+            @(IsFavorite == true ? "Lagret som favoritt" : "Lagre som favoritt")
+        </button>
+    </Authorized>
+    <NotAuthorized>
+        <a class="btn btn-secondary favorite" href="@ReturnUrls.Append(AuthSetup.LoginPath, $"/annonse/{ListingId}")">
+            <span aria-hidden="true">♡</span> Logg inn for å lagre
+        </a>
+    </NotAuthorized>
+</AuthorizeView>
+
+@if (error is not null)
+{
+    <p class="alert alert-error" role="alert">@error</p>
+}
+
+@code {
+    private bool busy;
+    private string? error;
+
+    [Parameter, EditorRequired]
+    public int ListingId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    // Hentes under prerendering og følger med siden, slik at den ikke hentes på nytt
+    // når komponenten blir interaktiv (ellers ville knappen «blinket»).
+    [PersistentState]
+    public bool? IsFavorite { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsFavorite is not null) return;
+
+        var user = (await AuthState).User;
+        if (user.Identity?.IsAuthenticated != true) return;
+
+        var favorites = await Favorites.GetAllAsync();
+        IsFavorite = favorites.Value?.Any(favorite => favorite.ListingId == ListingId) ?? false;
+    }
+
+    private async Task ToggleAsync()
+    {
+        busy = true;
+        error = null;
+
+        if (IsFavorite == true)
+        {
+            var result = await Favorites.RemoveAsync(ListingId);
+            // 404 betyr at den allerede er fjernet, og da er resultatet det brukeren ville ha
+            if (result.IsSuccess || result.Error!.IsNotFound) IsFavorite = false;
+            else error = result.Error.Message;
+        }
+        else
+        {
+            var result = await Favorites.AddAsync(ListingId);
+            if (result.IsSuccess) IsFavorite = true;
+            else error = result.Error!.Message;
+        }
+
+        busy = false;
+    }
+}
