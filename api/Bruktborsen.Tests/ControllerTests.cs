@@ -36,6 +36,51 @@ public class ControllerTests(ApiFactory factory)
     private static Task<HttpResponseMessage> BidAsync(HttpClient buyer, int listingId, int amount) =>
         buyer.PostAsJsonAsync($"/api/listings/{listingId}/offers", new { amount });
 
+    // ---------- AuthController ----------
+
+    private sealed record UserInfo(string Email, string FullName);
+
+    // Registrerer en ny bruker, slik at testene ikke endrer navnet på seed-brukerne
+    private async Task<HttpClient> RegisterNewUserAsync()
+    {
+        var email = $"ny-{Guid.NewGuid():N}@brukt.no";
+        var register = await factory.CreateClient()
+            .PostAsJsonAsync("/api/auth/register", new { email, password = ApiFactory.Password });
+        Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+
+        return await factory.CreateClientForAsync(email);
+    }
+
+    [Fact]
+    public async Task UpdateMe_SetsFullName_AndMeReturnsIt()
+    {
+        var user = await RegisterNewUserAsync();
+
+        var response = await user.PutAsJsonAsync("/api/auth/me", new { fullName = "  Nora Ny  " });
+        var me = await user.GetFromJsonAsync<UserInfo>("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Nora Ny", me!.FullName);
+    }
+
+    [Fact]
+    public async Task UpdateMe_EmptyName_Returns400()
+    {
+        var user = await RegisterNewUserAsync();
+
+        var response = await user.PutAsJsonAsync("/api/auth/me", new { fullName = "" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateMe_WithoutToken_Returns401()
+    {
+        var response = await factory.CreateClient().PutAsJsonAsync("/api/auth/me", new { fullName = "Nora Ny" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     // ---------- ListingsController ----------
 
     [Fact]
@@ -128,6 +173,33 @@ public class ControllerTests(ApiFactory factory)
     }
 
     // ---------- OffersController ----------
+
+    private sealed record ReceivedOffer(int ListingId, int Amount);
+
+    [Fact]
+    public async Task GetReceivedOffers_ReturnsOffersOnOwnListings_ButNotOthers()
+    {
+        var ola = await factory.CreateClientForAsync(ApiFactory.Ola);
+        var kari = await factory.CreateClientForAsync(ApiFactory.Kari);
+        var per = await factory.CreateClientForAsync(ApiFactory.Per);
+        var olasListing = await CreateListingAsync(ola);
+        var karisListing = await CreateListingAsync(kari);
+        await BidAsync(per, olasListing, 800);
+        await BidAsync(per, karisListing, 900);
+
+        var received = await ola.GetFromJsonAsync<List<ReceivedOffer>>("/api/offers/received");
+
+        Assert.Contains(received!, o => o.ListingId == olasListing && o.Amount == 800);
+        Assert.DoesNotContain(received!, o => o.ListingId == karisListing);
+    }
+
+    [Fact]
+    public async Task GetReceivedOffers_WithoutToken_Returns401()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/offers/received");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 
     [Fact]
     public async Task CreateOffer_WithoutToken_Returns401()

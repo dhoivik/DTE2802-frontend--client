@@ -27,6 +27,11 @@ public class OffersController(IOfferService offerService) : ControllerBase
     public async Task<ActionResult<List<OfferDto>>> GetMine() =>
         Ok(await offerService.GetMineAsync(UserId));
 
+    // Tillegg i del 2: alle bud på annonsene til innlogget bruker, i ett kall
+    [HttpGet("api/offers/received")]
+    public async Task<ActionResult<List<OfferDto>>> GetReceived() =>
+        Ok(await offerService.GetReceivedAsync(UserId));
+
     [HttpPost("api/offers/{id:int}/accept")]
     public async Task<ActionResult<OfferDto>> Accept(int id) =>
         Ok(await offerService.AcceptAsync(id, UserId));
