@@ -1,0 +1,107 @@
+@page "/min-side/mine-bud"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject OffersApi Offers
+
+@* InteractiveServer av samme grunn som resten av «Min side». *@
+
+<PageTitle>Mine bud – Bruktbørsen</PageTitle>
+
+<MyPageTabs />
+
+@if (message is not null)
+{
+    <p class="alert alert-success" role="status">@message</p>
+}
+@if (error is not null)
+{
+    <p class="alert alert-error" role="alert">@error</p>
+}
+
+@if (Items is null)
+{
+    @if (error is null)
+    {
+        <p class="muted">Henter budene dine …</p>
+    }
+}
+else if (Items.Count == 0)
+{
+    <div class="empty-state">
+        <h2>Du har ikke gitt noen bud</h2>
+        <p class="muted">Finn noe du liker, og gi et bud til selgeren.</p>
+        <a href="/" class="btn btn-primary">Se annonser</a>
+    </div>
+}
+else
+{
+    <ul class="item-list">
+        @foreach (var offer in Items.OrderBy(offer => offer.Status != OfferStatus.Pending).ThenByDescending(offer => offer.CreatedDate))
+        {
+            <li class="item" @key="offer.Id">
+                <div class="item-body">
+                    <a href="/annonse/@offer.ListingId" class="item-title">@offer.ListingTitle</a>
+                    <p class="item-meta">
+                        <span>Ditt bud: <span class="price">@Labels.Kr(offer.Amount)</span></span>
+                        <span class="badge @StatusClass(offer.Status)">@Labels.Text(offer.Status)</span>
+                        <span>@Labels.Date(offer.CreatedDate)</span>
+                    </p>
+                    @if (offer.Status == OfferStatus.Accepted)
+                    {
+                        <p class="hint">Selgeren aksepterte budet ditt. Varen er din.</p>
+                    }
+                </div>
+                @if (offer.Status == OfferStatus.Pending)
+                {
+                    <div class="item-actions">
+                        <ConfirmButton Text="Trekk budet" Class="btn-danger" ConfirmClass="btn-danger"
+                                       Question="Trekke budet?" ConfirmText="Ja, trekk" Disabled="busy"
+                                       OnConfirm="() => WithdrawAsync(offer)" />
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private bool busy;
+    private string? message;
+    private string? error;
+
+    [PersistentState]
+    public List<OfferDto>? Items { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Items is null) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Offers.GetMineAsync();
+        if (result.IsSuccess) Items = result.Value ?? [];
+        else error = result.Error!.Message;
+    }
+
+    private async Task WithdrawAsync(OfferDto offer)
+    {
+        busy = true;
+        message = error = null;
+
+        var result = await Offers.WithdrawAsync(offer.Id);
+        if (result.IsSuccess) message = $"Budet ditt på «{offer.ListingTitle}» er trukket.";
+        else error = result.Error!.Message;
+
+        await LoadAsync();
+        busy = false;
+    }
+
+    private static string StatusClass(OfferStatus status) => status switch
+    {
+        OfferStatus.Pending => "badge-warning",
+        OfferStatus.Accepted => "badge-success",
+        OfferStatus.Rejected => "badge-danger",
+        _ => ""
+    };
+}
