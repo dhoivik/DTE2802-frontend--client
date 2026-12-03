@@ -1,0 +1,171 @@
+@page "/min-side/mottatte-bud"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ListingsApi Listings
+@inject OffersApi Offers
+
+@* InteractiveServer av samme grunn som resten av «Min side»: innlogget, og mye samspill med API-et. *@
+
+<PageTitle>Mottatte bud – Bruktbørsen</PageTitle>
+
+<MyPageTabs />
+
+@if (message is not null)
+{
+    <p class="alert alert-success" role="status">@message</p>
+}
+@if (error is not null)
+{
+    <p class="alert alert-error" role="alert">@error</p>
+}
+
+@if (Received is null)
+{
+    @if (error is null)
+    {
+        <p class="muted">Henter bud …</p>
+    }
+}
+else if (Received.Count == 0)
+{
+    <div class="empty-state">
+        <h2>Ingen har gitt bud ennå</h2>
+        <p class="muted">Når noen byr på annonsene dine, kan du akseptere eller avslå budene her.</p>
+        <a href="/min-side" class="btn btn-secondary">Se annonsene dine</a>
+    </div>
+}
+else
+{
+    @foreach (var group in Groups)
+    {
+        <section class="card offer-group" @key="group.ListingId">
+            <header class="offer-group-header">
+                <h2><a href="/annonse/@group.ListingId">@group.Title</a></h2>
+                @if (group.Listing is { } listing)
+                {
+                    <p class="item-meta">
+                        <span>Pris: <span class="price">@Labels.Kr(listing.Price)</span></span>
+                        <span class="badge @(listing.Status == ListingStatus.Active ? "badge-success" : "badge-info")">@Labels.Text(listing.Status)</span>
+                    </p>
+                }
+            </header>
+
+            <ul class="item-list">
+                @foreach (var offer in group.Offers)
+                {
+                    <li class="item" @key="offer.Id">
+                        <div class="item-body">
+                            <p class="item-title">
+                                <span class="price">@Labels.Kr(offer.Amount)</span>
+                                @if (group.Listing is { } listed)
+                                {
+                                    <span class="muted percent">@PercentText(offer.Amount, listed.Price)</span>
+                                }
+                            </p>
+                            <p class="item-meta">
+                                <span>@Labels.Name(offer.BuyerName)</span>
+                                <span>@Labels.Date(offer.CreatedDate)</span>
+                                @if (offer.Status != OfferStatus.Pending)
+                                {
+                                    <span class="badge @StatusClass(offer.Status)">@Labels.Text(offer.Status)</span>
+                                }
+                            </p>
+                        </div>
+                        @if (offer.Status == OfferStatus.Pending)
+                        {
+                            <div class="item-actions">
+                                <ConfirmButton Text="Aksepter" Class="btn-primary"
+                                               Question="@($"Selge for {Labels.Kr(offer.Amount)}? Andre bud blir avslått.")"
+                                               ConfirmText="Ja, selg" Disabled="busy"
+                                               OnConfirm="() => AcceptAsync(offer)" />
+                                <button type="button" class="btn btn-small btn-secondary" disabled="@busy" @onclick="() => RejectAsync(offer)">Avslå</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private bool busy;
+    private string? message;
+    private string? error;
+
+    [PersistentState]
+    public List<OfferDto>? Received { get; set; }
+
+    // Brukes for å vise pris og status på annonsene. OfferDto har bare annonsens tittel.
+    [PersistentState]
+    public List<ListingDto>? MyListings { get; set; }
+
+    // Budene gruppert per annonse. Annonser med ventende bud kommer først.
+    private IEnumerable<OfferGroup> Groups =>
+        (Received ?? [])
+            .GroupBy(offer => offer.ListingId)
+            .Select(group => new OfferGroup(
+                group.Key,
+                group.First().ListingTitle,
+                MyListings?.FirstOrDefault(listing => listing.Id == group.Key),
+                group.OrderBy(offer => offer.Status != OfferStatus.Pending).ThenByDescending(offer => offer.Amount).ToList()))
+            .OrderBy(group => group.Offers.All(offer => offer.Status != OfferStatus.Pending))
+            .ThenByDescending(group => group.Offers.Max(offer => offer.CreatedDate));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Received is null) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var offersTask = Offers.GetReceivedAsync();
+        var listingsTask = Listings.GetMineAsync();
+        await Task.WhenAll(offersTask, listingsTask);
+
+        if (offersTask.Result.IsSuccess) Received = offersTask.Result.Value ?? [];
+        else error = offersTask.Result.Error!.Message;
+
+        MyListings = listingsTask.Result.Value ?? [];
+    }
+
+    private async Task AcceptAsync(OfferDto offer)
+    {
+        busy = true;
+        message = error = null;
+
+        var result = await Offers.AcceptAsync(offer.Id);
+        if (result.IsSuccess)
+            message = $"Du har solgt «{offer.ListingTitle}» til {Labels.Name(offer.BuyerName)} for {Labels.Kr(offer.Amount)}.";
+        else
+            error = result.Error!.Message;
+
+        await LoadAsync();
+        busy = false;
+    }
+
+    private async Task RejectAsync(OfferDto offer)
+    {
+        busy = true;
+        message = error = null;
+
+        var result = await Offers.RejectAsync(offer.Id);
+        if (result.IsSuccess) message = $"Budet på {Labels.Kr(offer.Amount)} fra {Labels.Name(offer.BuyerName)} er avslått.";
+        else error = result.Error!.Message;
+
+        await LoadAsync();
+        busy = false;
+    }
+
+    private static string PercentText(int amount, int price) =>
+        price > 0 ? $"{amount * 100.0 / price:0} % av prisen" : "";
+
+    private static string StatusClass(OfferStatus status) => status switch
+    {
+        OfferStatus.Accepted => "badge-success",
+        OfferStatus.Rejected => "badge-danger",
+        _ => ""
+    };
+
+    private sealed record OfferGroup(int ListingId, string Title, ListingDto? Listing, List<OfferDto> Offers);
+}

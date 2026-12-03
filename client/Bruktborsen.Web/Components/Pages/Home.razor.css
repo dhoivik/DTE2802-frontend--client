@@ -97,10 +97,3 @@
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
-
-.empty-state {
-    padding: var(--space-7) var(--space-4);
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius);
-    text-align: center;
-}

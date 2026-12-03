@@ -1,0 +1,93 @@
+@page "/min-side/favoritter"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject FavoritesApi FavoritesApi
+
+@* InteractiveServer av samme grunn som resten av «Min side». *@
+
+<PageTitle>Favoritter – Bruktbørsen</PageTitle>
+
+<MyPageTabs />
+
+@if (error is not null)
+{
+    <p class="alert alert-error" role="alert">@error</p>
+}
+
+@if (Items is null)
+{
+    @if (error is null)
+    {
+        <p class="muted">Henter favorittene dine …</p>
+    }
+}
+else if (Items.Count == 0)
+{
+    <div class="empty-state">
+        <h2>Du har ingen favoritter</h2>
+        <p class="muted">Trykk «Lagre som favoritt» på en annonse for å finne den igjen her.</p>
+        <a href="/" class="btn btn-primary">Se annonser</a>
+    </div>
+}
+else
+{
+    <ul class="item-list">
+        @foreach (var favorite in Items)
+        {
+            <li class="item" @key="favorite.Id">
+                <a href="/annonse/@favorite.ListingId" class="item-thumb" tabindex="-1" aria-hidden="true">
+                    @if (!string.IsNullOrWhiteSpace(favorite.ImageUrl))
+                    {
+                        <img src="@favorite.ImageUrl" alt="" loading="lazy" />
+                    }
+                </a>
+                <div class="item-body">
+                    <a href="/annonse/@favorite.ListingId" class="item-title">@favorite.ListingTitle</a>
+                    <p class="item-meta">
+                        <span class="price">@Labels.Kr(favorite.Price)</span>
+                        <span class="badge">@Labels.Text(favorite.Condition)</span>
+                        @if (favorite.Status != ListingStatus.Active)
+                        {
+                            <span class="badge badge-info">@Labels.Text(favorite.Status)</span>
+                        }
+                    </p>
+                </div>
+                <div class="item-actions">
+                    <button type="button" class="btn btn-small btn-secondary" disabled="@busy" @onclick="() => RemoveAsync(favorite)">Fjern</button>
+                </div>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private bool busy;
+    private string? error;
+
+    [PersistentState]
+    public List<FavoriteDto>? Items { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Items is null) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await FavoritesApi.GetAllAsync();
+        if (result.IsSuccess) Items = result.Value ?? [];
+        else error = result.Error!.Message;
+    }
+
+    private async Task RemoveAsync(FavoriteDto favorite)
+    {
+        busy = true;
+        error = null;
+
+        var result = await FavoritesApi.RemoveAsync(favorite.ListingId);
+        if (!result.IsSuccess && !result.Error!.IsNotFound) error = result.Error.Message;
+
+        await LoadAsync();
+        busy = false;
+    }
+}
