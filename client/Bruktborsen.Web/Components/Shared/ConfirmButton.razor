@@ -1,0 +1,33 @@
+@* Knapp som spør om bekreftelse før handlingen utføres. Brukes for handlinger som ikke kan angres,
+   som å fjerne en annonse eller akseptere et bud. Må brukes i en interaktiv komponent. *@
+
+@if (asking)
+{
+    <span class="confirm" role="group" aria-label="@Question">
+        <span class="confirm-question">@Question</span>
+        <button type="button" class="btn btn-small @ConfirmClass" disabled="@Disabled" @onclick="ConfirmAsync">@ConfirmText</button>
+        <button type="button" class="btn btn-small btn-secondary" @onclick="() => asking = false">Avbryt</button>
+    </span>
+}
+else
+{
+    <button type="button" class="btn btn-small @Class" disabled="@Disabled" @onclick="() => asking = true">@Text</button>
+}
+
+@code {
+    private bool asking;
+
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter, EditorRequired] public string Question { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "Ja";
+    [Parameter] public string Class { get; set; } = "btn-secondary";
+    [Parameter] public string ConfirmClass { get; set; } = "btn-primary";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+
+    private async Task ConfirmAsync()
+    {
+        asking = false;
+        await OnConfirm.InvokeAsync();
+    }
+}
