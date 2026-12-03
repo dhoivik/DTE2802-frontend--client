@@ -174,6 +174,33 @@ public class ControllerTests(ApiFactory factory)
 
     // ---------- OffersController ----------
 
+    private sealed record ReceivedOffer(int ListingId, int Amount);
+
+    [Fact]
+    public async Task GetReceivedOffers_ReturnsOffersOnOwnListings_ButNotOthers()
+    {
+        var ola = await factory.CreateClientForAsync(ApiFactory.Ola);
+        var kari = await factory.CreateClientForAsync(ApiFactory.Kari);
+        var per = await factory.CreateClientForAsync(ApiFactory.Per);
+        var olasListing = await CreateListingAsync(ola);
+        var karisListing = await CreateListingAsync(kari);
+        await BidAsync(per, olasListing, 800);
+        await BidAsync(per, karisListing, 900);
+
+        var received = await ola.GetFromJsonAsync<List<ReceivedOffer>>("/api/offers/received");
+
+        Assert.Contains(received!, o => o.ListingId == olasListing && o.Amount == 800);
+        Assert.DoesNotContain(received!, o => o.ListingId == karisListing);
+    }
+
+    [Fact]
+    public async Task GetReceivedOffers_WithoutToken_Returns401()
+    {
+        var response = await factory.CreateClient().GetAsync("/api/offers/received");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
     [Fact]
     public async Task CreateOffer_WithoutToken_Returns401()
     {
