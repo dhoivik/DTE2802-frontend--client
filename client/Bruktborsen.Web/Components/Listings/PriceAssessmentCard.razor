@@ -1,0 +1,68 @@
+@* Forklarer API-ets prisvurdering (Low, Normal, High, Unknown) i klartekst.
+   Statisk rendret: alt er ferdig utregnet av API-et, og ingenting her er interaktivt. *@
+
+<section class="assessment assessment-@Assessment.ToString().ToLowerInvariant()" aria-labelledby="assessment-title">
+    <h2 id="assessment-title">Prisvurdering</h2>
+
+    @if (Assessment == PriceAssessment.Unknown)
+    {
+        <p class="assessment-verdict">Vi har for lite å sammenligne med</p>
+        <p>
+            Prisen kan ikke vurderes ennå, fordi det er solgt for få varer i @CategoryName.
+            Det trengs minst 5 salg, og det er registrert @SoldCount.
+        </p>
+    }
+    else
+    {
+        <div class="scale" aria-hidden="true">
+            <span class="@ScaleClass(PriceAssessment.Low)">Lav</span>
+            <span class="@ScaleClass(PriceAssessment.Normal)">Normal</span>
+            <span class="@ScaleClass(PriceAssessment.High)">Høy</span>
+        </div>
+
+        <p class="assessment-verdict">@Verdict</p>
+        <p>@Explanation</p>
+
+        @if (Stats?.MedianSoldPrice is { } median)
+        {
+            <p class="hint">
+                Sammenlignet med @SoldCount solgte varer i @CategoryName. Varene der har typisk gått for rundt
+                @Labels.Kr(median), uavhengig av tilstand. Vurderingen tar hensyn til at denne varen er
+                «@Labels.Text(Condition).ToLowerInvariant()».
+            </p>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired]
+    public PriceAssessment Assessment { get; set; }
+
+    [Parameter, EditorRequired]
+    public string CategoryName { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public Condition Condition { get; set; }
+
+    // Statistikk for kategorien. Kan mangle hvis kallet feilet; da vises vurderingen uten tall.
+    [Parameter]
+    public CategoryStatsDto? Stats { get; set; }
+
+    private int SoldCount => Stats?.SoldCount ?? 0;
+
+    private string Verdict => Assessment switch
+    {
+        PriceAssessment.Low => "Prisen er lav sammenlignet med lignende salg",
+        PriceAssessment.High => "Prisen er høy sammenlignet med lignende salg",
+        _ => "Prisen er på linje med lignende salg"
+    };
+
+    private string Explanation => Assessment switch
+    {
+        PriceAssessment.Low => "Dette kan være et godt kjøp. Sjekk gjerne beskrivelsen ekstra nøye, siden prisen ligger klart under det vanlige.",
+        PriceAssessment.High => "Selgeren ber om klart mer enn det lignende varer har gått for. Det kan lønne seg å gi et lavere bud.",
+        _ => "Prisen ligger innenfor det lignende varer vanligvis selges for."
+    };
+
+    private string ScaleClass(PriceAssessment step) => step == Assessment ? "scale-step active" : "scale-step";
+}
