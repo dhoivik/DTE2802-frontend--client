@@ -1,0 +1,15 @@
+namespace Bruktborsen.Web.Client.Models;
+
+public class OfferDto
+{
+    public int Id { get; set; }
+    public int ListingId { get; set; }
+    public string ListingTitle { get; set; } = "";
+    public string BuyerId { get; set; } = "";
+    public string BuyerName { get; set; } = "";
+    public int Amount { get; set; }
+    public OfferStatus Status { get; set; }
+    public DateTime CreatedDate { get; set; }
+}
+
+public record CreateOfferRequest(int Amount);
