@@ -1,16 +1,53 @@
 @inherits LayoutComponentBase
 
-<header>
-    <a href="/">Bruktbørsen</a>
-    <UserMenu />
+<a href="#innhold" class="skip-link">Hopp til innholdet</a>
+
+<header class="site-header">
+    <div class="container header-inner">
+        <a href="/" class="brand">
+            <span class="brand-mark" aria-hidden="true">B</span>
+            Bruktbørsen
+        </a>
+
+        <nav class="nav-desktop" aria-label="Hovedmeny">
+            <NavLinks />
+        </nav>
+
+        <div class="user-desktop">
+            <UserMenu />
+        </div>
+
+        @* Mobilmeny uten JavaScript: <details> åpnes og lukkes av nettleseren selv,
+           så menyen virker også på statisk rendrede sider. *@
+        <details class="nav-mobile">
+            <summary>
+                <span class="visually-hidden">Meny</span>
+                <span class="burger" aria-hidden="true"></span>
+            </summary>
+            <div class="nav-mobile-panel">
+                <nav aria-label="Hovedmeny">
+                    <NavLinks />
+                </nav>
+                <div class="user-mobile">
+                    <UserMenu />
+                </div>
+            </div>
+        </details>
+    </div>
 </header>
 
-<main>
+<main id="innhold" class="container site-main">
     @Body
 </main>
 
+<footer class="site-footer">
+    <div class="container">
+        <p>Bruktbørsen – markedsplass for brukte ting. Laget som porteføljeoppgave i DTE-2802.</p>
+    </div>
+</footer>
+
 <div id="blazor-error-ui" data-nosnippet>
-    An unhandled error has occurred.
-    <a href="." class="reload">Reload</a>
+    Det oppsto en uventet feil.
+    <a href="." class="reload">Last siden på nytt</a>
     <span class="dismiss">🗙</span>
 </div>
