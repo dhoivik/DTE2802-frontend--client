@@ -1,0 +1,41 @@
+.admin {
+    max-width: 44rem;
+    margin-inline: auto;
+}
+
+.admin ::deep .new-category {
+    margin: var(--space-5) 0;
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+.inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.inline ::deep input {
+    flex: 1 1 12rem;
+    width: auto;
+}
+
+.admin ::deep .edit-category {
+    flex: 1;
+}
+
+.locked {
+    margin: 0;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
