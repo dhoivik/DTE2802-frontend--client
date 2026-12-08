@@ -1,0 +1,330 @@
+@page "/annonse/ny"
+@page "/annonse/{Id:int}/endre"
+@attribute [Authorize]
+@rendermode InteractiveAuto
+@using System.Security.Claims
+@inject ListingsApi Listings
+@inject CategoriesApi CategoriesApi
+@inject AnalyticsApi Analytics
+@inject NavigationManager Navigation
+
+@* InteractiveAuto: skjemaet svarer mens man skriver (prisforslag og sammenligning oppdateres fortløpende).
+   Første gang kjører det på serveren, så siden virker med en gang. Når WebAssembly er lastet ned,
+   kjører det i nettleseren, og da trengs ingen fast tilkobling til serveren mens man fyller ut. *@
+
+<PageTitle>@(IsEdit ? "Endre annonse" : "Legg ut annonse") – Bruktbørsen</PageTitle>
+
+<section class="editor">
+    <h1>@(IsEdit ? "Endre annonse" : "Legg ut annonse")</h1>
+
+    @if (LoadError is not null)
+    {
+        <p class="alert alert-error" role="alert">@LoadError</p>
+        <a href="@BackUrl">Tilbake</a>
+    }
+    else if (Categories is null || editContext is null)
+    {
+        <p class="muted">Henter skjemaet …</p>
+    }
+    else
+    {
+        @if (error is not null)
+        {
+            <p class="alert alert-error" role="alert">@error</p>
+        }
+
+        <EditForm EditContext="editContext" OnValidSubmit="SaveAsync" class="form">
+            <DataAnnotationsValidator />
+
+            <div class="field">
+                <label for="title">Tittel</label>
+                <InputText id="title" @bind-Value="model.Title" maxlength="100" placeholder="F.eks. Trek Marlin 5, str. M" />
+                <ValidationMessage For="() => model.Title" />
+            </div>
+
+            <div class="field-row">
+                <div class="field">
+                    <label for="category">Kategori</label>
+                    <InputSelect id="category" @bind-Value="model.CategoryId">
+                        <option value="">Velg kategori</option>
+                        @foreach (var category in Categories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => model.CategoryId" />
+                </div>
+
+                <div class="field">
+                    <label for="condition">Tilstand</label>
+                    <InputSelect id="condition" @bind-Value="model.Condition">
+                        <option value="">Velg tilstand</option>
+                        @foreach (var condition in Labels.Conditions)
+                        {
+                            <option value="@condition">@Labels.Text(condition)</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => model.Condition" />
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="price">Pris</label>
+                <div class="price-row">
+                    <InputNumber id="price" @bind-Value="model.Price" @oninput="OnPriceInput" step="1" inputmode="numeric" />
+                    <span aria-hidden="true">kr</span>
+                </div>
+                @if (IsEdit)
+                {
+                    <p class="hint">Endrer du prisen, vises endringen i prishistorikken på annonsen.</p>
+                }
+                <ValidationMessage For="() => model.Price" />
+            </div>
+
+            <aside class="suggestion" aria-live="polite" aria-labelledby="suggestion-title">
+                <h2 id="suggestion-title">Prisforslag</h2>
+
+                @if (model.CategoryId is null || model.Condition is null)
+                {
+                    <p class="muted">Velg kategori og tilstand, så foreslår vi en pris ut fra tidligere salg.</p>
+                }
+                else if (loadingSuggestion)
+                {
+                    <p class="muted">Regner ut prisforslag …</p>
+                }
+                else if (Suggestion is null)
+                {
+                    <p class="muted">Prisforslaget er ikke tilgjengelig akkurat nå. Du kan fortsatt legge ut annonsen.</p>
+                }
+                else if (Suggestion is { HasEnoughData: true, SuggestedPrice: { } suggested })
+                {
+                    <p class="suggestion-price">
+                        <span class="price">@Labels.Kr(suggested)</span>
+                        <button type="button" class="btn btn-small btn-secondary" @onclick="() => UseSuggestion(suggested)">Bruk forslaget</button>
+                    </p>
+                    <p class="hint">
+                        Basert på @Suggestion.SalesCount solgte varer i @CategoryName,
+                        justert for at varen din er «@Labels.Text(Suggestion.Condition).ToLowerInvariant()».
+                    </p>
+                    @if (Comparison(suggested) is { } comparison)
+                    {
+                        <p class="comparison @comparison.Class">@comparison.Text</p>
+                    }
+                }
+                else
+                {
+                    <p>Vi har ikke nok salg i @CategoryName til å foreslå en pris ennå.</p>
+                    <p class="hint">
+                        Det trengs minst 3 solgte varer, og det er registrert @Suggestion.SalesCount.
+                        Sett prisen selv, for eksempel ut fra hva lignende varer ligger ute for.
+                    </p>
+                }
+            </aside>
+
+            <div class="field">
+                <label for="description">Beskrivelse</label>
+                <InputTextArea id="description" @bind-Value="model.Description" maxlength="2000" rows="6" />
+                <p class="hint">Fortell om tilstand, alder og hvordan varen kan hentes.</p>
+                <ValidationMessage For="() => model.Description" />
+            </div>
+
+            <div class="field">
+                <label for="imageUrl">Bildeadresse (valgfritt)</label>
+                <InputText id="imageUrl" type="url" @bind-Value="model.ImageUrl" maxlength="500" placeholder="https://…" />
+                <p class="hint">Lim inn adressen til et bilde som ligger på nett.</p>
+                <ValidationMessage For="() => model.ImageUrl" />
+                @if (model.ImageUrl is { } imageUrl && imageUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    <img class="preview" src="@imageUrl" alt="Forhåndsvisning av bildet" />
+                }
+            </div>
+
+            <div class="actions">
+                <button type="submit" class="btn btn-primary" disabled="@busy">@(IsEdit ? "Lagre endringer" : "Legg ut annonsen")</button>
+                <a href="@BackUrl">Avbryt</a>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private readonly ListingRequest model = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? apiErrors;
+    private bool busy;
+    private bool loadingSuggestion;
+    private string? error;
+    private int? typedPrice;
+    private int suggestionVersion;
+
+    [Parameter]
+    public int? Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthState { get; set; } = default!;
+
+    // Hentes under prerendering og følger med siden, slik at ingenting hentes to ganger
+    // når skjemaet blir interaktivt (verken på serveren eller i nettleseren).
+    [PersistentState]
+    public List<CategoryDto>? Categories { get; set; }
+
+    [PersistentState]
+    public ListingDetailsDto? Existing { get; set; }
+
+    [PersistentState]
+    public PriceSuggestionDto? Suggestion { get; set; }
+
+    [PersistentState]
+    public string? LoadError { get; set; }
+
+    private bool IsEdit => Id is not null;
+
+    private string BackUrl => IsEdit ? $"/annonse/{Id}" : "/min-side";
+
+    private string CategoryName =>
+        Categories?.FirstOrDefault(category => category.Id == model.CategoryId)?.Name ?? "kategorien";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Categories is null && LoadError is null) await LoadAsync();
+        if (LoadError is not null) return;
+
+        if (Existing is { } existing)
+        {
+            model.Title = existing.Title;
+            model.Description = existing.Description;
+            model.Price = existing.Price;
+            model.Condition = existing.Condition;
+            model.ImageUrl = existing.ImageUrl;
+            model.CategoryId = existing.CategoryId;
+            typedPrice = existing.Price;
+        }
+
+        editContext = new EditContext(model);
+        apiErrors = new ValidationMessageStore(editContext);
+        editContext.OnFieldChanged += OnFieldChanged;
+    }
+
+    private async Task LoadAsync()
+    {
+        var categories = await CategoriesApi.GetAllAsync();
+        if (!categories.IsSuccess)
+        {
+            LoadError = categories.Error!.Message;
+            return;
+        }
+
+        Categories = categories.Value ?? [];
+        if (Id is not { } id) return;
+
+        var listing = await Listings.GetAsync(id);
+        if (!listing.IsSuccess)
+        {
+            LoadError = listing.Error!.IsNotFound ? "Annonsen finnes ikke." : listing.Error.Message;
+            return;
+        }
+
+        // Samme regler som API-et håndhever (forretningsregel 8 og 9). Sjekkes her for å gi en
+        // tydelig beskjed i stedet for et skjema som uansett blir avvist.
+        var user = (await AuthState).User;
+        var isOwner = user.FindFirst(ClaimTypes.NameIdentifier)?.Value == listing.Value!.SellerId;
+        if (!isOwner && !user.IsInRole("Admin"))
+        {
+            LoadError = "Du kan bare endre dine egne annonser.";
+            return;
+        }
+
+        if (listing.Value.Status != ListingStatus.Active)
+        {
+            LoadError = "Solgte og fjernede annonser kan ikke endres.";
+            return;
+        }
+
+        Existing = listing.Value;
+        Suggestion = (await Analytics.GetPriceSuggestionAsync(Existing.CategoryId, Existing.Condition)).Value;
+    }
+
+    private void OnFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        // Feil som kom fra API-et gjelder ikke lenger når feltet er endret
+        apiErrors!.Clear(e.FieldIdentifier);
+
+        if (e.FieldIdentifier.FieldName is nameof(ListingRequest.CategoryId) or nameof(ListingRequest.Condition))
+            _ = RefreshSuggestionAsync();
+
+        if (e.FieldIdentifier.FieldName == nameof(ListingRequest.Price))
+            typedPrice = model.Price;
+    }
+
+    // Henter nytt forslag når kategori eller tilstand endres
+    private async Task RefreshSuggestionAsync()
+    {
+        if (model.CategoryId is not { } categoryId || model.Condition is not { } condition)
+        {
+            Suggestion = null;
+            return;
+        }
+
+        // Hvis brukeren endrer igjen før svaret kommer, skal bare det siste svaret brukes
+        var version = ++suggestionVersion;
+        loadingSuggestion = true;
+        StateHasChanged();
+
+        var result = await Analytics.GetPriceSuggestionAsync(categoryId, condition);
+        if (version != suggestionVersion) return;
+
+        Suggestion = result.Value;
+        loadingSuggestion = false;
+        StateHasChanged();
+    }
+
+    // Oppdaterer sammenligningen mens brukeren skriver, ikke først når feltet forlates
+    private void OnPriceInput(ChangeEventArgs e) =>
+        typedPrice = int.TryParse(e.Value?.ToString(), out var price) ? price : null;
+
+    private void UseSuggestion(int suggested)
+    {
+        model.Price = suggested;
+        typedPrice = suggested;
+        editContext!.NotifyFieldChanged(editContext.Field(nameof(ListingRequest.Price)));
+    }
+
+    // Forklarer prisen brukeren har skrevet inn, sammenlignet med forslaget
+    private (string Text, string Class)? Comparison(int suggested)
+    {
+        if (typedPrice is not { } price || price <= 0) return null;
+
+        var percent = (price - suggested) * 100.0 / suggested;
+        return percent switch
+        {
+            > 10 => ($"Prisen din er {percent:0} % over forslaget. Det kan ta lengre tid å selge, og du kan få lavere bud.", "high"),
+            < -10 => ($"Prisen din er {-percent:0} % under forslaget. Varen selges trolig raskt, men du kan sannsynligvis be om mer.", "low"),
+            _ => ("Prisen din ligger nær det lignende varer har gått for.", "normal")
+        };
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        error = null;
+        apiErrors!.Clear();
+
+        var result = Id is { } id
+            ? await Listings.UpdateAsync(id, model)
+            : await Listings.CreateAsync(model);
+
+        if (result.IsSuccess)
+        {
+            Navigation.NavigateTo($"/annonse/{result.Value!.Id}");
+            return;
+        }
+
+        // Valideringsfeil fra API-et vises ved riktig felt. Feltnavnene er de samme som i modellen.
+        error = result.Error!.Message;
+        foreach (var (field, messages) in result.Error.FieldErrors)
+            apiErrors.Add(editContext!.Field(field), messages);
+        editContext!.NotifyValidationStateChanged();
+
+        busy = false;
+    }
+}
