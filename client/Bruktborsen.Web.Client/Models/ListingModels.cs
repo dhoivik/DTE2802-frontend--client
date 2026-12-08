@@ -44,9 +44,16 @@ public class ListingRequest
     [Required(ErrorMessage = "Velg tilstand")]
     public Condition? Condition { get; set; }
 
+    // Et tomt felt i skjemaet betyr «ingen bilde», og sendes som null i stedet for tom tekst
     [MaxLength(500, ErrorMessage = "Bildeadressen kan maks være 500 tegn")]
     [Url(ErrorMessage = "Bildeadressen må være en gyldig nettadresse (https://...)")]
-    public string? ImageUrl { get; set; }
+    public string? ImageUrl
+    {
+        get => imageUrl;
+        set => imageUrl = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private string? imageUrl;
 
     [Required(ErrorMessage = "Velg en kategori")]
     [Range(1, int.MaxValue, ErrorMessage = "Velg en kategori")]
