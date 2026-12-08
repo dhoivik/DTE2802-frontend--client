@@ -1,0 +1,346 @@
+@page "/statistikk"
+@rendermode InteractiveWebAssembly
+@inject AnalyticsApi Analytics
+
+@* InteractiveWebAssembly: alle tallene hentes én gang, og bytte av måltall, sortering og valg av
+   kategori er ren visning av data som allerede ligger i nettleseren. Da trengs verken nye kall
+   eller en fast tilkobling til serveren, og siden belaster ikke serveren mens den brukes. *@
+
+<PageTitle>Markedsstatistikk – Bruktbørsen</PageTitle>
+
+<div class="stats">
+    <h1>Markedsstatistikk</h1>
+    <p class="lead">Hva går varene for, og hvor fort blir de solgt? Tallene bygger på annonser som er solgt på Bruktbørsen.</p>
+
+    @if (error is not null)
+    {
+        <p class="alert alert-error" role="alert">@error</p>
+    }
+    else if (Categories is null)
+    {
+        <p class="muted">Henter statistikk …</p>
+    }
+    else if (Categories.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Ingen statistikk ennå</h2>
+            <p class="muted">Statistikken fylles ut når det finnes kategorier med annonser.</p>
+        </div>
+    }
+    else
+    {
+        <dl class="tiles">
+            <div class="tile">
+                <dt>Aktive annonser</dt>
+                <dd>@Categories.Sum(category => category.ActiveCount)</dd>
+            </div>
+            <div class="tile">
+                <dt>Solgte varer</dt>
+                <dd>@TotalSold</dd>
+            </div>
+            <div class="tile">
+                <dt>Vanlig salgstid</dt>
+                <dd>@(WeightedAverage(category => category.AverageDaysToSell) is { } days ? Days(days) : "–")</dd>
+            </div>
+            <div class="tile">
+                <dt>Vanlig prisavslag</dt>
+                <dd>@(WeightedAverage(category => category.AverageDiscountPercent) is { } discount ? Percent(discount) : "–")</dd>
+            </div>
+        </dl>
+
+        <section class="panel" aria-labelledby="compare-title">
+            <h2 id="compare-title">Sammenlign kategorier</h2>
+
+            <div class="controls">
+                <div class="segmented" role="group" aria-label="Velg måltall">
+                    @foreach (var option in Measures)
+                    {
+                        <button type="button" class="@(option == measure ? "active" : "")"
+                                aria-pressed="@(option == measure ? "true" : "false")"
+                                @onclick="() => measure = option">@option.Label</button>
+                    }
+                </div>
+                <label class="sort">
+                    <span>Sorter</span>
+                    <select @bind="sort" aria-label="Sorter kategoriene">
+                        <option value="value">Høyest først</option>
+                        <option value="name">Alfabetisk</option>
+                    </select>
+                </label>
+            </div>
+
+            <p class="explanation">@measure.Explanation</p>
+
+            <ul class="bars">
+                @foreach (var category in Sorted)
+                {
+                    var value = measure.Value(category);
+                    <li @key="category.CategoryId">
+                        <button type="button" class="bar-row @(category.CategoryId == selectedId ? "selected" : "")"
+                                @onclick="() => selectedId = category.CategoryId">
+                            <span class="bar-label">
+                                @category.CategoryName
+                                @if (HasFewSales(category))
+                                {
+                                    <span class="few">få salg</span>
+                                }
+                            </span>
+                            <span class="bar-track">
+                                <span class="bar" style="width: @BarWidth(value)"></span>
+                            </span>
+                            <span class="bar-value">@(value is { } number ? measure.Format(number) : "–")</span>
+                            <span class="tip" role="tooltip">
+                                <strong>@category.CategoryName</strong>
+                                <span>@category.SoldCount solgt, @category.ActiveCount til salgs</span>
+                                <span>Trykk for detaljer</span>
+                            </span>
+                        </button>
+                    </li>
+                }
+            </ul>
+
+            @if (Insight is { } insight)
+            {
+                <p class="insight">@insight</p>
+            }
+        </section>
+
+        @if (Selected is { } selected)
+        {
+            <section class="panel detail" aria-labelledby="detail-title" aria-live="polite">
+                <h2 id="detail-title">@selected.CategoryName i detalj</h2>
+
+                @if (selected.SoldCount == 0)
+                {
+                    <p>Det er ikke solgt noe i @selected.CategoryName ennå, så vi har ingen tall å vise.</p>
+                }
+                else
+                {
+                    @if (HasFewSales(selected))
+                    {
+                        <p class="alert alert-warning">Bare @selected.SoldCount varer er solgt i denne kategorien, så tallene er usikre.</p>
+                    }
+                    <ul class="facts">
+                        @foreach (var sentence in Describe(selected))
+                        {
+                            <li>@sentence</li>
+                        }
+                    </ul>
+                }
+                <a href="/?categoryId=@selected.CategoryId" class="btn btn-secondary">Se annonser i @selected.CategoryName</a>
+            </section>
+        }
+
+        <section class="panel" aria-labelledby="status-title">
+            <h2 id="status-title">Annonser per kategori</h2>
+            <p class="explanation">Hvor mange annonser som er solgt, fortsatt til salgs eller fjernet av selgeren.</p>
+
+            <ul class="legend" aria-hidden="true">
+                <li><span class="swatch sold"></span>Solgt</li>
+                <li><span class="swatch active"></span>Til salgs</li>
+                <li><span class="swatch removed"></span>Fjernet</li>
+            </ul>
+
+            <ul class="bars stacked">
+                @foreach (var category in Categories.OrderBy(category => category.CategoryName))
+                {
+                    var total = category.SoldCount + category.ActiveCount + category.RemovedCount;
+                    <li @key="category.CategoryId">
+                        <div class="bar-row" tabindex="0">
+                            <span class="bar-label">@category.CategoryName</span>
+                            <span class="bar-track stack" style="width: @StackWidth(total)">
+                                @if (category.SoldCount > 0)
+                                {
+                                    <span class="segment sold" style="flex-grow: @category.SoldCount">@category.SoldCount</span>
+                                }
+                                @if (category.ActiveCount > 0)
+                                {
+                                    <span class="segment active" style="flex-grow: @category.ActiveCount">@category.ActiveCount</span>
+                                }
+                                @if (category.RemovedCount > 0)
+                                {
+                                    <span class="segment removed" style="flex-grow: @category.RemovedCount">@category.RemovedCount</span>
+                                }
+                            </span>
+                            <span class="bar-value">@total</span>
+                            <span class="tip" role="tooltip">
+                                <strong>@category.CategoryName</strong>
+                                <span>@category.SoldCount solgt</span>
+                                <span>@category.ActiveCount til salgs</span>
+                                <span>@category.RemovedCount fjernet</span>
+                            </span>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <details class="panel table-view">
+            <summary>Vis alle tallene som tabell</summary>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Kategori</th>
+                            <th scope="col">Til salgs</th>
+                            <th scope="col">Solgt</th>
+                            <th scope="col">Fjernet</th>
+                            <th scope="col">Median pris</th>
+                            <th scope="col">Snittpris</th>
+                            <th scope="col">Standardavvik</th>
+                            <th scope="col">Salgstid</th>
+                            <th scope="col">Prisavslag</th>
+                            <th scope="col">Salgsandel</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var category in Categories.OrderBy(category => category.CategoryName))
+                        {
+                            <tr @key="category.CategoryId">
+                                <th scope="row">@category.CategoryName</th>
+                                <td>@category.ActiveCount</td>
+                                <td>@category.SoldCount</td>
+                                <td>@category.RemovedCount</td>
+                                <td>@Optional(category.MedianSoldPrice, Labels.Kr)</td>
+                                <td>@Optional(category.AverageSoldPrice, Labels.Kr)</td>
+                                <td>@Optional(category.StandardDeviationSoldPrice, Labels.Kr)</td>
+                                <td>@Optional(category.AverageDaysToSell, Days)</td>
+                                <td>@Optional(category.AverageDiscountPercent, Percent)</td>
+                                <td>@Optional(category.SellThroughPercent, Percent)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</div>
+
+@code {
+    // Under 5 salg regner også API-et datagrunnlaget som for tynt til prisvurdering
+    private const int FewSales = 5;
+
+    private static readonly Measure[] Measures =
+    [
+        new("Salgspris", "Typisk salgspris er medianen: halvparten av varene ble solgt for mer, og halvparten for mindre.",
+            category => category.MedianSoldPrice, Labels.Kr, "høyest typisk salgspris"),
+        new("Salgstid", "Hvor mange dager det i snitt går fra en annonse legges ut til varen er solgt.",
+            category => category.AverageDaysToSell, Days, "lengst salgstid"),
+        new("Prisavslag", "Hvor mye lavere salgsprisen i snitt ble enn prisen annonsen først lå ute for.",
+            category => category.AverageDiscountPercent, Percent, "størst prisavslag"),
+        new("Salgsandel", "Hvor stor andel av alle annonsene i kategorien som har endt med salg.",
+            category => category.SellThroughPercent, Percent, "høyest salgsandel")
+    ];
+
+    private Measure measure = Measures[0];
+    private string sort = "value";
+    private int? selectedId;
+    private string? error;
+
+    // Hentes under prerendering på serveren og følger med siden til nettleseren,
+    // slik at WebAssembly-komponenten ikke henter de samme tallene en gang til.
+    [PersistentState]
+    public List<CategoryStatsDto>? Categories { get; set; }
+
+    private int TotalSold => Categories!.Sum(category => category.SoldCount);
+
+    private IEnumerable<CategoryStatsDto> Sorted => sort == "value"
+        ? Categories!.OrderByDescending(category => measure.Value(category) ?? double.MinValue)
+        : Categories!.OrderBy(category => category.CategoryName);
+
+    private CategoryStatsDto? Selected => Categories?.FirstOrDefault(category => category.CategoryId == selectedId);
+
+    private string? Insight
+    {
+        get
+        {
+            var top = Categories!
+                .Where(category => measure.Value(category) is not null)
+                .OrderByDescending(category => measure.Value(category))
+                .FirstOrDefault();
+
+            return top is null
+                ? null
+                : $"{top.CategoryName} har {measure.Superlative} ({measure.Format(measure.Value(top)!.Value)}).";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Categories is not null) return;
+
+        var result = await Analytics.GetOverviewAsync();
+        if (result.IsSuccess) Categories = result.Value ?? [];
+        else error = result.Error!.Message;
+    }
+
+    private static bool HasFewSales(CategoryStatsDto category) => category.SoldCount < FewSales;
+
+    // Søylene måles mot den høyeste verdien, og starter alltid på null
+    private string BarWidth(double? value)
+    {
+        var max = Categories!.Max(category => measure.Value(category) ?? 0);
+        return value is { } number && max > 0 ? Css(number / max * 100) : "0%";
+    }
+
+    private string StackWidth(int total)
+    {
+        var max = Categories!.Max(category => category.SoldCount + category.ActiveCount + category.RemovedCount);
+        return max > 0 ? Css(total * 100.0 / max) : "0%";
+    }
+
+    // Snitt på tvers av kategorier, vektet etter antall salg
+    private double? WeightedAverage(Func<CategoryStatsDto, double?> value)
+    {
+        var withData = Categories!.Where(category => value(category) is not null && category.SoldCount > 0).ToList();
+        var sold = withData.Sum(category => category.SoldCount);
+        return sold == 0 ? null : withData.Sum(category => value(category)!.Value * category.SoldCount) / sold;
+    }
+
+    // Tallene for én kategori skrevet som setninger
+    private static List<string> Describe(CategoryStatsDto category)
+    {
+        var sentences = new List<string>();
+
+        if (category.MedianSoldPrice is { } median)
+        {
+            var spread = category.StandardDeviationSoldPrice is { } deviation && deviation > median * 0.5
+                ? " Prisene spriker mye, så se på tilstand og modell før du sammenligner."
+                : "";
+            sentences.Add($"Varene går typisk for rundt {Labels.Kr(median)}.{spread}");
+        }
+
+        if (category.AverageDaysToSell is { } days)
+            sentences.Add($"Det tar i snitt {Days(days)} fra annonsen legges ut til varen er solgt.");
+
+        if (category.AverageDiscountPercent is { } discount)
+        {
+            sentences.Add(discount >= 0.5
+                ? $"Salgsprisen ender i snitt {Percent(discount)} under prisen annonsen først lå ute for."
+                : "Varene selges i snitt til prisen de ble lagt ut for.");
+        }
+
+        if (category.SellThroughPercent is { } sellThrough)
+            sentences.Add($"{Percent(sellThrough)} av annonsene har endt med salg ({category.SoldCount} solgt, {category.ActiveCount} til salgs, {category.RemovedCount} fjernet).");
+
+        return sentences;
+    }
+
+    private static string Days(double days)
+    {
+        var rounded = (int)Math.Round(days);
+        return rounded == 1 ? "1 dag" : $"{rounded} dager";
+    }
+
+    private static string Percent(double percent) => $"{Math.Round(percent):0} %";
+
+    private static string Optional(double? value, Func<double, string> format) => value is { } number ? format(number) : "–";
+
+    // Tall i CSS må ha punktum som desimaltegn uansett språkinnstilling
+    private static string Css(double percent) =>
+        percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private sealed record Measure(
+        string Label, string Explanation, Func<CategoryStatsDto, double?> Value,
+        Func<double, string> Format, string Superlative);
+}
