@@ -1,0 +1,189 @@
+@page "/admin/kategorier"
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject CategoriesApi CategoriesApi
+@inject AnalyticsApi Analytics
+
+@* InteractiveServer: en liten administrasjonsside som bare Admin bruker. Den trenger umiddelbar
+   tilbakemelding ved opprett, endre og slett, men ikke nedlasting av WebAssembly, og rollesjekken
+   skjer på serveren. *@
+
+<PageTitle>Kategorier – Bruktbørsen</PageTitle>
+
+<section class="admin">
+    <h1>Kategorier</h1>
+    <p class="muted">Kategoriene brukes når selgere legger ut annonser, og i søk og statistikk.</p>
+
+    @if (message is not null)
+    {
+        <p class="alert alert-success" role="status">@message</p>
+    }
+    @if (error is not null)
+    {
+        <p class="alert alert-error" role="alert">@error</p>
+    }
+
+    <EditForm Model="newCategory" OnValidSubmit="CreateAsync" class="new-category" Context="form">
+        <DataAnnotationsValidator />
+        <div class="field">
+            <label for="new-name">Ny kategori</label>
+            <div class="inline">
+                <InputText id="new-name" @bind-Value="newCategory.Name" maxlength="50" placeholder="F.eks. Klær" />
+                <button type="submit" class="btn btn-primary" disabled="@busy">Legg til</button>
+            </div>
+            <ValidationMessage For="() => newCategory.Name" />
+        </div>
+    </EditForm>
+
+    @if (Items is null)
+    {
+        @if (error is null)
+        {
+            <p class="muted">Henter kategoriene …</p>
+        }
+    }
+    else if (Items.Count == 0)
+    {
+        <div class="empty-state">
+            <h2>Ingen kategorier ennå</h2>
+            <p class="muted">Legg til den første kategorien i feltet over.</p>
+        </div>
+    }
+    else
+    {
+        <ul class="item-list">
+            @foreach (var category in Items)
+            {
+                var count = ListingCount(category.Id);
+                <li class="item" @key="category.Id">
+                    @if (editingId == category.Id)
+                    {
+                        <EditForm Model="edited" OnValidSubmit="SaveAsync" class="edit-category" Context="form">
+                            <DataAnnotationsValidator />
+                            <label class="visually-hidden" for="edit-name">Nytt navn på @category.Name</label>
+                            <div class="inline">
+                                <InputText id="edit-name" @bind-Value="edited.Name" maxlength="50" />
+                                <button type="submit" class="btn btn-small btn-primary" disabled="@busy">Lagre</button>
+                                <button type="button" class="btn btn-small btn-secondary" @onclick="CancelEdit">Avbryt</button>
+                            </div>
+                            <ValidationMessage For="() => edited.Name" />
+                        </EditForm>
+                    }
+                    else
+                    {
+                        <div class="item-body">
+                            <span class="item-title">@category.Name</span>
+                            <p class="item-meta">
+                                @(count switch
+                                {
+                                    0 => "Ingen annonser",
+                                    1 => "1 annonse",
+                                    _ => $"{count} annonser"
+                                })
+                            </p>
+                        </div>
+                        <div class="item-actions">
+                            <button type="button" class="btn btn-small btn-secondary" disabled="@busy" @onclick="() => StartEdit(category)">Endre navn</button>
+                            @if (count == 0)
+                            {
+                                <ConfirmButton Text="Slett" Question="@($"Slette {category.Name}?")" ConfirmText="Ja, slett"
+                                               ConfirmClass="btn-danger" Disabled="busy" OnConfirm="() => DeleteAsync(category)" />
+                            }
+                            else
+                            {
+                                @* API-et avviser sletting av kategorier med annonser (409), så knappen vises ikke *@
+                                <span class="hint locked">Kan ikke slettes mens den har annonser</span>
+                            }
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private CategoryRequest newCategory = new();
+    private CategoryRequest edited = new();
+    private int? editingId;
+    private bool busy;
+    private string? error;
+    private string? message;
+
+    [PersistentState]
+    public List<CategoryDto>? Items { get; set; }
+
+    // Antall annonser per kategori (alle statuser), hentet fra statistikken
+    [PersistentState]
+    public Dictionary<int, int>? Counts { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Items is null) await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var categories = await CategoriesApi.GetAllAsync();
+        if (!categories.IsSuccess)
+        {
+            error = categories.Error!.Message;
+            return;
+        }
+
+        Items = (categories.Value ?? []).OrderBy(category => category.Name).ToList();
+
+        // Feiler dette, vises slett-knappen for alle, og API-et gir beskjed hvis slettingen avvises
+        var overview = await Analytics.GetOverviewAsync();
+        Counts = overview.Value?.ToDictionary(
+            stats => stats.CategoryId,
+            stats => stats.ActiveCount + stats.SoldCount + stats.RemovedCount) ?? [];
+    }
+
+    private int ListingCount(int categoryId) => Counts?.GetValueOrDefault(categoryId) ?? 0;
+
+    private async Task CreateAsync()
+    {
+        var name = newCategory.Name.Trim();
+        var result = await RunAsync(() => CategoriesApi.CreateAsync(new CategoryRequest { Name = name }),
+            $"Kategorien «{name}» er lagt til.");
+        if (result) newCategory = new();
+    }
+
+    private void StartEdit(CategoryDto category)
+    {
+        editingId = category.Id;
+        edited = new CategoryRequest { Name = category.Name };
+        error = message = null;
+    }
+
+    private void CancelEdit() => editingId = null;
+
+    private async Task SaveAsync()
+    {
+        if (editingId is not { } id) return;
+
+        var name = edited.Name.Trim();
+        var result = await RunAsync(() => CategoriesApi.UpdateAsync(id, new CategoryRequest { Name = name }),
+            $"Kategorien heter nå «{name}».");
+        if (result) editingId = null;
+    }
+
+    private Task DeleteAsync(CategoryDto category) =>
+        RunAsync(() => CategoriesApi.DeleteAsync(category.Id), $"Kategorien «{category.Name}» er slettet.");
+
+    // Felles for opprett, endre og slett: viser API-ets melding ved feil, og henter lista på nytt
+    private async Task<bool> RunAsync<T>(Func<Task<ApiResult<T>>> action, string success)
+    {
+        busy = true;
+        error = message = null;
+
+        var result = await action();
+        if (result.IsSuccess) message = success;
+        else error = result.Error!.FieldErrors.Values.SelectMany(messages => messages).FirstOrDefault() ?? result.Error.Message;
+
+        await LoadAsync();
+        busy = false;
+        return result.IsSuccess;
+    }
+}
