@@ -1,0 +1,332 @@
+/* Farger for diagrammene. Seriene er sjekket for fargeblindhet og kontrast mot hvit flate.
+   Tekst og tall bruker alltid tekstfargene, aldri seriefargen. */
+.stats {
+    --series-sold: #257de0;
+    --series-active: #f47230;
+    --series-removed: #00b894;
+    --chart-track: var(--color-surface-muted);
+}
+
+.lead {
+    max-width: 40rem;
+    color: var(--color-text-muted);
+    font-size: var(--text-lg);
+}
+
+/* ---------- Nøkkeltall ---------- */
+
+.tiles {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-5);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 48rem) {
+    .tiles {
+        gap: var(--space-4);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.tile {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+.tile dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.tile dd {
+    margin: 0;
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Paneler ---------- */
+
+.panel {
+    margin-bottom: var(--space-5);
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+}
+
+@media (min-width: 48rem) {
+    .panel {
+        padding: var(--space-5);
+    }
+}
+
+.panel h2 {
+    font-size: var(--text-xl);
+}
+
+.explanation {
+    max-width: 40rem;
+    color: var(--color-text-muted);
+}
+
+.insight {
+    margin: var(--space-4) 0 0;
+    font-weight: 600;
+}
+
+/* ---------- Valg over diagrammet ---------- */
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.segmented {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    /* Fast radius, så rammen ser riktig ut også når knappene går over to linjer på mobil */
+    border-radius: 1.5rem;
+    background: var(--color-surface-muted);
+}
+
+.segmented button {
+    min-height: 2.5rem;
+    padding: var(--space-1) var(--space-4);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--color-text-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.segmented button.active {
+    background: var(--color-surface);
+    box-shadow: var(--shadow);
+    color: var(--color-text);
+}
+
+.sort {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.sort select {
+    width: auto;
+    min-height: 2.5rem;
+}
+
+/* ---------- Søyler ---------- */
+
+.bars {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bar-row {
+    position: relative;
+    display: grid;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    width: 100%;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label value" "track track";
+}
+
+@media (min-width: 40rem) {
+    .bar-row {
+        grid-template-columns: 9rem minmax(0, 1fr) 6rem;
+        grid-template-areas: "label track value";
+    }
+}
+
+button.bar-row {
+    cursor: pointer;
+}
+
+.bar-row:hover,
+.bar-row.selected {
+    background: var(--color-surface-muted);
+}
+
+.bar-label {
+    grid-area: label;
+    font-weight: 600;
+}
+
+.few {
+    margin-left: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
+}
+
+.bar-track {
+    grid-area: track;
+    display: block;
+    height: 1.25rem;
+}
+
+/* Tynn søyle fra en felles nullinje, avrundet bare i enden som viser verdien */
+.bar {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 0 4px 4px 0;
+    background: var(--series-sold);
+    transition: width 0.25s;
+}
+
+.bar-value {
+    grid-area: value;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    text-align: right;
+}
+
+/* ---------- Stablede søyler ---------- */
+
+.stack {
+    display: flex;
+    gap: 2px;
+}
+
+.segment {
+    display: grid;
+    place-items: center;
+    min-width: 1.25rem;
+    color: #fff;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.segment:first-child { border-radius: 0; }
+.segment:last-child { border-radius: 0 4px 4px 0; }
+
+.segment.sold, .swatch.sold { background: var(--series-sold); }
+.segment.active, .swatch.active { background: var(--series-active); }
+.segment.removed, .swatch.removed { background: var(--series-removed); }
+
+/* Oransje og grønn er for lyse til hvit tekst, så tallet står i mørk skrift */
+.segment.active,
+.segment.removed {
+    color: var(--color-text);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    margin: 0 0 var(--space-3);
+    padding: 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    list-style: none;
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.swatch {
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 3px;
+}
+
+/* ---------- Tooltip ved hover og tastaturfokus ---------- */
+
+.tip {
+    position: absolute;
+    left: var(--space-2);
+    bottom: calc(100% - 2px);
+    z-index: 5;
+    display: none;
+    gap: 2px;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-text);
+    box-shadow: var(--shadow);
+    color: var(--color-surface);
+    font-size: var(--text-sm);
+    font-weight: 400;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.bar-row:hover .tip,
+.bar-row:focus-visible .tip {
+    display: grid;
+}
+
+/* ---------- Detaljer ---------- */
+
+.detail .facts {
+    display: grid;
+    gap: var(--space-2);
+    max-width: 44rem;
+    margin: 0 0 var(--space-4);
+    padding-left: var(--space-5);
+}
+
+/* ---------- Tabell ---------- */
+
+.table-view summary {
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.table-scroll {
+    overflow-x: auto;
+    margin-top: var(--space-4);
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+th, td {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+    text-align: right;
+    white-space: nowrap;
+}
+
+th:first-child {
+    text-align: left;
+}
+
+thead th {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
